@@ -1,0 +1,4 @@
+# Install PyTorch for your GPU/CPU first (see docs/RUN_GUIDE.md).
+sentence-transformers>=3.4,<6
+# FAISS is optional; exact NumPy search is the supported fallback on Windows.
+faiss-cpu>=1.9,<2

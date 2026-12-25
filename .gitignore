@@ -1,0 +1,29 @@
+.venv/
+.env
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+frontend/node_modules/
+frontend/dist/
+data/*
+!data/.gitkeep
+reports/*
+!reports/.gitkeep
+!reports/SMOKE_TEST.md
+
+external/
+!reports/fixture_metrics.json
+!reports/fixture_run_config.json
+
+# Local Python environments
+rag/
+venv/
+.venv/
+
+# Private environment configurations
+.env.*
+!.env.example
+
+# Local backup and patch archives
+*.zip

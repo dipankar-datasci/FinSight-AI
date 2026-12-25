@@ -1,0 +1,202 @@
+"""Canonical XBRL facts, read-only constrained SQL, Decimal financial calculations."""
+from __future__ import annotations
+from datetime import date
+from decimal import Decimal, InvalidOperation, localcontext
+import sqlite3
+from contextlib import closing
+from .common import checked_snapshot,load,dump,key,jsonl,sha
+from .ingest import verify_raw
+
+METRICS={
+ "revenue":("duration",["RevenueFromContractWithCustomerExcludingAssessedTax","SalesRevenueNet","Revenues"]),
+ "operating_income":("duration",["OperatingIncomeLoss"]),
+ "net_income":("duration",["NetIncomeLoss"]),
+ "assets":("instant",["Assets"]),
+ "current_assets":("instant",["AssetsCurrent"]),
+ "current_liabilities":("instant",["LiabilitiesCurrent"]),
+ "total_liabilities":("instant",["Liabilities"]),
+ "operating_cash_flow":("duration",["NetCashProvidedByUsedInOperatingActivities"]),
+ "cash_and_equivalents":("instant",["CashAndCashEquivalentsAtCarryingValue"])
+}
+RATIOS={
+ "revenue_growth_pct":("revenue","revenue","(current - prior) / prior × 100","percent"),
+ "operating_margin_pct":("operating_income","revenue","operating income / revenue × 100","percent"),
+ "net_margin_pct":("net_income","revenue","net income / revenue × 100","percent"),
+ "current_ratio":("current_assets","current_liabilities","current assets / current liabilities","ratio"),
+ "operating_cash_flow_margin_pct":("operating_cash_flow","revenue","operating cash flow / revenue × 100","percent")
+}
+ALL_METRICS=set(METRICS)|set(RATIOS)
+ALIASES={
+ "revenue_growth_pct": ["revenue growth","sales growth","yoy growth","year over year growth","year-on-year growth","growth rate"],
+ "operating_margin_pct":["operating margin","operating profit margin"],
+ "net_margin_pct":["net margin","net profit margin"],
+ "current_ratio":["current ratio","liquidity ratio"],
+ "operating_cash_flow_margin_pct":["operating cash flow margin"],
+ "revenue":["revenue","sales"],
+ "operating_income":["operating income","operating profit"],
+ "net_income":["net income","net profit","earnings"],
+ "assets":["total assets","assets"],
+ "current_assets":["current assets"],
+ "current_liabilities":["current liabilities"],
+ "total_liabilities":["total liabilities","liabilities"],
+ "operating_cash_flow":["operating cash flow","cash flow from operations"],
+ "cash_and_equivalents":["cash and equivalents","cash equivalents","cash balance"]
+}
+def candidate_rows(raw,doc,metric):
+    kind,tags=METRICS[metric]
+    gaap=raw.get("facts",{}).get("us-gaap",{})
+    for tag in tags:
+        for row in gaap.get(tag,{}).get("units",{}).get("USD",[]):
+            if row.get("form")!="10-K" or row.get("accn")!=doc["accession"] or row.get("end")!=doc["period_end"]:
+                continue
+            if row.get("filed") and row["filed"]!=doc["filed_date"]: continue
+            try:
+                if kind=="duration":
+                    span=(date.fromisoformat(row["end"])-date.fromisoformat(row["start"])).days+1
+                    if not 350<=span<=380: continue
+                elif row.get("start"): continue
+                value=Decimal(str(row["val"]))
+                if not value.is_finite(): continue
+            except (ValueError,KeyError,InvalidOperation): continue
+            yield {"tag":tag,"value":str(value),"start":row.get("start"),"end":row["end"],"observation":row}
+
+def normalize_document(raw,doc,overrides=None):
+    # Consensus annual start across annual-duration candidates; never select quarterly/comparative data.
+    overrides=overrides or {}
+    candidates={m:list(candidate_rows(raw,doc,m)) for m in METRICS}
+    starts={r["start"] for m in ("revenue","operating_income","net_income","operating_cash_flow") for r in candidates[m]}
+    annual_start=next(iter(starts)) if len(starts)==1 else None
+    selected=[]; issues=[]
+    for metric,(kind,tags) in METRICS.items():
+        cand=candidates[metric]
+        preferred=overrides.get(doc["doc_id"],{}).get(metric)
+        if preferred:
+            if preferred not in tags: raise ValueError(f"Unapproved tag override {preferred}")
+            cand=[r for r in cand if r["tag"]==preferred]
+        if kind=="duration":
+            cand=[r for r in cand if annual_start and r["start"]==annual_start]
+        values={Decimal(r["value"]) for r in cand}
+        if len(values)!=1:
+            issues.append({"doc_id":doc["doc_id"],"ticker":doc["ticker"],"fiscal_year":doc["fiscal_year"],"metric":metric,
+                           "status":"ambiguous" if len(values)>1 or (kind=="duration" and len(starts)>1) else "missing",
+                           "candidate_count":len(candidates[metric]),"candidates":candidates[metric]})
+            continue
+        chosen=min(cand,key=lambda r:tags.index(r["tag"]))
+        evidence_id=key(doc["accession"],metric,chosen["tag"],chosen["start"],chosen["end"],chosen["value"])
+        selected.append({"fact_id":evidence_id,"ticker":doc["ticker"],"company":doc["company"],"fiscal_year":doc["fiscal_year"],
+                         "metric":metric,"unit":"USD","value":chosen["value"],"period_start":chosen["start"],
+                         "period_end":chosen["end"],"accession":doc["accession"],"doc_id":doc["doc_id"],"tag":chosen["tag"],
+                         "source_url":doc["source_url"],"locator":f'us-gaap:{chosen["tag"]}; USD; {chosen["start"] or "instant"} to {chosen["end"]}; accession {doc["accession"]}',
+                         "observation":chosen["observation"],"selection":"unique value within selected accession and period"})
+    return selected,issues
+
+DDL="""
+CREATE TABLE facts (
+ fact_id TEXT PRIMARY KEY, ticker TEXT NOT NULL, company TEXT NOT NULL,
+ fiscal_year INTEGER NOT NULL, metric TEXT NOT NULL, unit TEXT NOT NULL,
+ value TEXT NOT NULL, period_start TEXT, period_end TEXT NOT NULL,
+ accession TEXT NOT NULL, doc_id TEXT NOT NULL, tag TEXT NOT NULL,
+ source_url TEXT, locator TEXT NOT NULL, selection TEXT NOT NULL,
+ UNIQUE(ticker,fiscal_year,metric)
+);
+CREATE VIEW verified_facts AS SELECT * FROM facts;
+"""
+COLUMNS=["fact_id","ticker","company","fiscal_year","metric","unit","value","period_start","period_end","accession","doc_id","tag","source_url","locator","selection"]
+
+def normalize_snapshot(path,override_path=None):
+    m=checked_snapshot(path); verify_raw(path,m)
+    overrides=load(override_path) if override_path else {}
+    selected=[]; issues=[]; cache={}
+    for doc in m["documents"]:
+        if doc["facts_path"] not in cache: cache[doc["facts_path"]]=load(path/doc["facts_path"])
+        facts,diagnostics=normalize_document(cache[doc["facts_path"]],doc,overrides)
+        selected.extend(facts); issues.extend(diagnostics)
+    db=path/"facts.sqlite"; temp=path/"facts.sqlite.tmp"
+    temp.unlink(missing_ok=True)
+    with closing(sqlite3.connect(temp)) as conn:
+        conn.executescript(DDL)
+        conn.executemany("INSERT INTO facts ("+",".join(COLUMNS)+") VALUES ("+",".join("?" for _ in COLUMNS)+")",
+                         [[row[c] for c in COLUMNS] for row in selected])
+        conn.commit()
+    temp.replace(db)
+    jsonl(path/"facts.jsonl",selected)
+    report={"selected":len(selected),"missing_or_ambiguous":len(issues),"issues":issues,
+            "note":"Automatically selected facts; manually cross-check live-demo values and tag semantics against filings."}
+    dump(path/"facts_report.json",report)
+    return report
+
+class FactStore:
+    def __init__(self,path,manifest):
+        self.path=path/"facts.sqlite"
+        self.scope={(d["ticker"],d["fiscal_year"]) for d in manifest["documents"]}
+        if not self.path.is_file(): raise ValueError("Build facts first.")
+    def fetch(self,tickers,years,metrics):
+        if not tickers or len(tickers)>5 or not years or len(years)>10 or not metrics or not set(metrics)<=set(METRICS):
+            raise ValueError("Invalid financial query plan")
+        if not set(tickers)<={x[0] for x in self.scope} or not set(years)<={x[1] for x in self.scope}:
+            raise ValueError("Out-of-scope financial query")
+        marks=lambda seq:",".join("?" for _ in seq)
+        sql=f"SELECT * FROM verified_facts WHERE ticker IN ({marks(tickers)}) AND fiscal_year IN ({marks(years)}) AND metric IN ({marks(metrics)}) ORDER BY ticker,fiscal_year,metric LIMIT 500"
+        params=[*tickers,*years,*metrics]
+        with closing(sqlite3.connect(self.path.resolve().as_uri()+"?mode=ro",uri=True)) as con:
+            con.row_factory=sqlite3.Row
+            con.execute("PRAGMA query_only=ON")
+            records=[dict(row) for row in con.execute(sql,params)]
+        return records,sql,params
+
+def fact_evidence(f):
+    return {"id":f["fact_id"],"kind":"fact","ticker":f["ticker"],"fiscal_year":f["fiscal_year"],"doc_id":f["doc_id"],
+            "source_url":f["source_url"],"locator":f["locator"],"text":f'{f["metric"]}: {f["value"]} {f["unit"]} ({f["period_start"] or "instant"} to {f["period_end"]})'}
+
+def calculate(metric,ticker,year,lookup):
+    a,b,formula,unit=RATIOS[metric]
+    left=lookup.get((ticker,year,a)); right=lookup.get((ticker,year-1 if metric=="revenue_growth_pct" else year,b))
+    error=None
+    if not left or not right: error="Required financial facts unavailable"
+    elif left["unit"]!=right["unit"]: error="Unit mismatch"
+    elif metric=="revenue_growth_pct":
+        try:
+            if (date.fromisoformat(left["period_start"])-date.fromisoformat(right["period_end"])).days!=1:
+                error="Nonconsecutive fiscal periods"
+        except (ValueError,TypeError): error="Missing fiscal start"
+    elif (left["period_start"],left["period_end"])!=(right["period_start"],right["period_end"]): error="Incompatible periods"
+    if not error:
+        numerator=Decimal(left["value"]); denominator=Decimal(right["value"])
+        if denominator<=0: error="Denominator must be positive"
+    if error: return {"ticker":ticker,"fiscal_year":year,"metric":metric,"status":"missing","reason":error,"unit":unit}
+    with localcontext() as ctx:
+        ctx.prec=40
+        if metric=="revenue_growth_pct": result=(numerator-denominator)/denominator*100
+        else: result=numerator/denominator*(100 if unit=="percent" else 1)
+        value=str(result.quantize(Decimal(".01")))
+    return {"calculation_id":key(ticker,year,metric,left["fact_id"],right["fact_id"]),"ticker":ticker,"fiscal_year":year,
+            "metric":metric,"status":"ok","value":value,"unit":unit,"period_end":left["period_end"],
+            "formula":formula,"inputs":[left,right],"evidence_ids":[left["fact_id"],right["fact_id"]]}
+
+def compare(store,tickers,years,metrics):
+    base=set(); relevant_years=set(years)
+    for m in metrics:
+        if m in RATIOS:
+            base.update(RATIOS[m][:2])
+            if m=="revenue_growth_pct": relevant_years.update(y-1 for y in years if y-1 in {x[1] for x in store.scope})
+        else: base.add(m)
+    facts,sql,params=store.fetch(tickers,sorted(relevant_years),sorted(base))
+    lookup={(f["ticker"],f["fiscal_year"],f["metric"]):f for f in facts}
+    evidence={}; table=[]; calcs=[]
+    for t in tickers:
+        for y in sorted(years):
+            for m in metrics:
+                if m in RATIOS:
+                    row=calculate(m,t,y,lookup)
+                    if row["status"]=="ok":
+                        calcs.append(row)
+                        for f in row["inputs"]: evidence[f["fact_id"]]=fact_evidence(f)
+                        row={k:v for k,v in row.items() if k!="inputs"}
+                else:
+                    f=lookup.get((t,y,m))
+                    if f:
+                        row={k:f[k] for k in ["ticker","fiscal_year","metric","unit","value","period_end"]}
+                        row.update(status="ok",evidence_ids=[f["fact_id"]]); evidence[f["fact_id"]]=fact_evidence(f)
+                    else: row={"ticker":t,"fiscal_year":y,"metric":m,"status":"missing","reason":"No unambiguous matching fact"}
+                table.append(row)
+    return table,calcs,evidence,{"sql":sql,"params":params}

@@ -1,0 +1,12 @@
+# Tested top-level versions on Python 3.12 / Linux; not a full transitive lock.
+numpy==2.3.5
+beautifulsoup4==4.15.0
+requests==2.34.2
+pydantic==2.13.4
+langgraph==1.3.5
+fastapi==0.141.1
+uvicorn==0.52.1
+python-dotenv==1.2.2
+pytest==9.2.0
+httpx==0.28.1
+-e .
