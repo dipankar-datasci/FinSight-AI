@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import date
 from decimal import Decimal, InvalidOperation, localcontext
 import sqlite3
+import json
 from contextlib import closing
 from .common import checked_snapshot,load,dump,key,jsonl,sha
 from .ingest import verify_raw
@@ -42,8 +43,7 @@ ALIASES={
  "operating_cash_flow":["operating cash flow","cash flow from operations"],
  "cash_and_equivalents":["cash and equivalents","cash equivalents","cash balance"]
 }
-def candidate_rows(raw,doc,metric):
-    kind,tags=METRICS[metric]
+def _candidate_rows(raw,doc,kind,tags):
     gaap=raw.get("facts",{}).get("us-gaap",{})
     for tag in tags:
         for row in gaap.get(tag,{}).get("units",{}).get("USD",[]):
@@ -60,7 +60,93 @@ def candidate_rows(raw,doc,metric):
             except (ValueError,KeyError,InvalidOperation): continue
             yield {"tag":tag,"value":str(value),"start":row.get("start"),"end":row["end"],"observation":row}
 
-def normalize_document(raw,doc,overrides=None):
+def candidate_rows(raw,doc,metric):
+    kind,tags=METRICS[metric]
+    yield from _candidate_rows(raw,doc,kind,tags)
+
+
+DERIVED_LIABILITIES_TAG="derived:assets_minus_equity"
+EQUITY_TAGS=("StockholdersEquity","StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest")
+LIABILITIES_FORMULA="total assets - total equity"
+
+
+def _unique_instant(raw,doc,tag):
+    rows=list(_candidate_rows(raw,doc,"instant",[tag]))
+    return rows[0] if len({Decimal(r["value"]) for r in rows})==1 else None
+
+
+def _balance_input(doc,metric,r):
+    # Same ID construction as directly selected facts. Auxiliary equity is
+    # evidence only, not a new public financial metric or database row.
+    return {"fact_id":key(doc["accession"],metric,r["tag"],r["start"],r["end"],r["value"]),
+            "metric":metric,"ticker":doc["ticker"],"company":doc["company"],
+            "fiscal_year":doc["fiscal_year"],"unit":"USD","value":r["value"],
+            "period_start":r["start"],"period_end":r["end"],"accession":doc["accession"],
+            "doc_id":doc["doc_id"],"tag":r["tag"],"source_url":doc["source_url"],
+            "locator":f'us-gaap:{r["tag"]}; USD; instant to {r["end"]}; accession {doc["accession"]}',
+            "observation":r["observation"],"selection":"unique value within selected accession and period"}
+
+
+def derive_total_liabilities(raw,doc,review,facts_sha256):
+    """Calculate only when an exact balance-sheet layout has been reviewed.
+
+    A missing tag alone is not evidence that parent equity is total equity.
+    Reviews bind both source hashes. Never use the fallback to resolve a
+    conflicting direct fact, and never treat liabilities plus equity as liabilities.
+    """
+    if not isinstance(review,dict) or review.get("reviewed") is not True:
+        return None,"no reviewed consolidated balance-sheet layout"
+    if (not doc.get("sha256") or review.get("filing_sha256")!=doc["sha256"]
+            or not facts_sha256 or review.get("facts_sha256")!=facts_sha256
+            or review.get("accession")!=doc["accession"]):
+        return None,"review does not match the exact filing and facts source"
+    equity_tag=review.get("equity_tag")
+    if equity_tag not in EQUITY_TAGS:
+        return None,"reviewed equity tag is unsupported"
+    assets=_unique_instant(raw,doc,"Assets")
+    equity=_unique_instant(raw,doc,equity_tag)
+    combined=_unique_instant(raw,doc,"LiabilitiesAndStockholdersEquity")
+    current=_unique_instant(raw,doc,"LiabilitiesCurrent")
+    if not all((assets,equity,combined,current)):
+        return None,"missing or conflicting same-period balance-sheet inputs"
+    a,e,c,cl=(Decimal(x["value"]) for x in (assets,equity,combined,current))
+    if a!=c or a<0 or cl<0:
+        return None,"balance-sheet totals disagree or invalid nonnegative inputs"
+    # Reject known mezzanine-equity observations. For parent equity also
+    # reject observed non-controlling interests or a differing inclusive total.
+    temporary=("TemporaryEquityCarryingAmount","TemporaryEquityCarryingAmountAttributableToParent",
+               "TemporaryEquityCarryingAmountIncludingPortionAttributableToNoncontrollingInterests")
+    if any(Decimal(r["value"])!=0 for r in _candidate_rows(raw,doc,"instant",temporary)):
+        return None,"nonzero temporary equity requires separate treatment"
+    if equity_tag=="StockholdersEquity":
+        if any(Decimal(r["value"])!=0 for r in _candidate_rows(raw,doc,"instant",["MinorityInterest"])):
+            return None,"noncontrolling interest requires inclusive equity"
+        if any(Decimal(r["value"])!=e for r in _candidate_rows(raw,doc,"instant",[EQUITY_TAGS[1]])):
+            return None,"parent equity differs from consolidated total equity"
+    with localcontext() as ctx:
+        ctx.prec=40
+        amount=a-e
+    if amount<cl:
+        return None,"calculated total liabilities below current liabilities"
+    inputs=[_balance_input(doc,"assets",assets),_balance_input(doc,"total_equity",equity)]
+    checks=[_balance_input(doc,"liabilities_and_equity",combined),_balance_input(doc,"current_liabilities",current)]
+    value=str(amount)
+    fact={"fact_id":key(doc["accession"],"total_liabilities",DERIVED_LIABILITIES_TAG,
+                        assets["end"],*[i["fact_id"] for i in inputs],value),
+          "ticker":doc["ticker"],"company":doc["company"],"fiscal_year":doc["fiscal_year"],
+          "metric":"total_liabilities","unit":"USD","value":value,"period_start":None,
+          "period_end":assets["end"],"accession":doc["accession"],"doc_id":doc["doc_id"],
+          "tag":DERIVED_LIABILITIES_TAG,"source_url":doc["source_url"],
+          "locator":f'Consolidated balance sheet; calculated from us-gaap:Assets minus us-gaap:{equity_tag}; USD; {assets["end"]}; accession {doc["accession"]}',
+          "selection":"derived from reviewed consolidated balance sheet; not a directly reported total",
+          "observation":None,
+          "derivation":{"formula":LIABILITIES_FORMULA,"inputs":inputs,"checks":checks,
+                        "filing_sha256":doc["sha256"],"facts_sha256":facts_sha256,
+                        "review_note":review.get("note","")}}
+    return fact,None
+
+
+def normalize_document(raw,doc,overrides=None,balance_sheet_review=None,facts_sha256=None):
     # Consensus annual start across annual-duration candidates; never select quarterly/comparative data.
     overrides=overrides or {}
     candidates={m:list(candidate_rows(raw,doc,m)) for m in METRICS}
@@ -77,9 +163,16 @@ def normalize_document(raw,doc,overrides=None):
             cand=[r for r in cand if annual_start and r["start"]==annual_start]
         values={Decimal(r["value"]) for r in cand}
         if len(values)!=1:
+            reason=None
+            if metric=="total_liabilities" and not candidates[metric] and not preferred:
+                derived,reason=derive_total_liabilities(raw,doc,balance_sheet_review,facts_sha256)
+                if derived is not None:
+                    selected.append(derived)
+                    continue
             issues.append({"doc_id":doc["doc_id"],"ticker":doc["ticker"],"fiscal_year":doc["fiscal_year"],"metric":metric,
                            "status":"ambiguous" if len(values)>1 or (kind=="duration" and len(starts)>1) else "missing",
-                           "candidate_count":len(candidates[metric]),"candidates":candidates[metric]})
+                           "candidate_count":len(candidates[metric]),"candidates":candidates[metric],
+                           **({"fallback_reason":reason} if reason else {})})
             continue
         chosen=min(cand,key=lambda r:tags.index(r["tag"]))
         evidence_id=key(doc["accession"],metric,chosen["tag"],chosen["start"],chosen["end"],chosen["value"])
@@ -96,32 +189,39 @@ CREATE TABLE facts (
  fiscal_year INTEGER NOT NULL, metric TEXT NOT NULL, unit TEXT NOT NULL,
  value TEXT NOT NULL, period_start TEXT, period_end TEXT NOT NULL,
  accession TEXT NOT NULL, doc_id TEXT NOT NULL, tag TEXT NOT NULL,
- source_url TEXT, locator TEXT NOT NULL, selection TEXT NOT NULL,
+ source_url TEXT, locator TEXT NOT NULL, selection TEXT NOT NULL, derivation_json TEXT,
  UNIQUE(ticker,fiscal_year,metric)
 );
 CREATE VIEW verified_facts AS SELECT * FROM facts;
 """
-COLUMNS=["fact_id","ticker","company","fiscal_year","metric","unit","value","period_start","period_end","accession","doc_id","tag","source_url","locator","selection"]
+COLUMNS=["fact_id","ticker","company","fiscal_year","metric","unit","value","period_start","period_end","accession","doc_id","tag","source_url","locator","selection","derivation_json"]
 
-def normalize_snapshot(path,override_path=None):
+def normalize_snapshot(path,override_path=None,balance_sheet_review_path=None):
     m=checked_snapshot(path); verify_raw(path,m)
     overrides=load(override_path) if override_path else {}
+    reviews=load(balance_sheet_review_path) if balance_sheet_review_path else {}
+    source_hashes={r["path"]:r["sha256"] for r in m.get("fact_sources",[])}
     selected=[]; issues=[]; cache={}
     for doc in m["documents"]:
         if doc["facts_path"] not in cache: cache[doc["facts_path"]]=load(path/doc["facts_path"])
-        facts,diagnostics=normalize_document(cache[doc["facts_path"]],doc,overrides)
+        facts,diagnostics=normalize_document(cache[doc["facts_path"]],doc,overrides,
+                                             reviews.get(doc["doc_id"]),source_hashes.get(doc["facts_path"]))
         selected.extend(facts); issues.extend(diagnostics)
     db=path/"facts.sqlite"; temp=path/"facts.sqlite.tmp"
     temp.unlink(missing_ok=True)
     with closing(sqlite3.connect(temp)) as conn:
         conn.executescript(DDL)
         conn.executemany("INSERT INTO facts ("+",".join(COLUMNS)+") VALUES ("+",".join("?" for _ in COLUMNS)+")",
-                         [[row[c] for c in COLUMNS] for row in selected])
+                         [[(json.dumps(row["derivation"],ensure_ascii=False) if "derivation" in row else None)
+                           if c=="derivation_json" else row[c] for c in COLUMNS] for row in selected])
         conn.commit()
     temp.replace(db)
     jsonl(path/"facts.jsonl",selected)
-    report={"selected":len(selected),"missing_or_ambiguous":len(issues),"issues":issues,
-            "note":"Automatically selected facts; manually cross-check live-demo values and tag semantics against filings."}
+    derived=[r for r in selected if "derivation" in r]
+    report={"selected":len(selected),"directly_reported":len(selected)-len(derived),
+            "derived":len(derived),"derived_facts":[{k:r[k] for k in ("doc_id","ticker","fiscal_year","metric","value","derivation")} for r in derived],
+            "missing_or_ambiguous":len(issues),"issues":issues,
+            "note":"Directly selected facts and reviewed balance-sheet calculations; manually cross-check live-demo values and tag semantics against filings."}
     dump(path/"facts_report.json",report)
     return report
 
@@ -145,6 +245,10 @@ class FactStore:
         return records,sql,params
 
 def fact_evidence(f):
+    if f.get("tag")==DERIVED_LIABILITIES_TAG:
+        text=f'{f["metric"]}: {f["value"]} {f["unit"]}; calculated from reviewed same-period assets less equity (not a separately reported total)'
+        return {"id":f["fact_id"],"kind":"fact","ticker":f["ticker"],"fiscal_year":f["fiscal_year"],
+                "doc_id":f["doc_id"],"source_url":f["source_url"],"locator":f["locator"],"text":text}
     return {"id":f["fact_id"],"kind":"fact","ticker":f["ticker"],"fiscal_year":f["fiscal_year"],"doc_id":f["doc_id"],
             "source_url":f["source_url"],"locator":f["locator"],"text":f'{f["metric"]}: {f["value"]} {f["unit"]} ({f["period_start"] or "instant"} to {f["period_end"]})'}
 
@@ -197,6 +301,16 @@ def compare(store,tickers,years,metrics):
                     if f:
                         row={k:f[k] for k in ["ticker","fiscal_year","metric","unit","value","period_end"]}
                         row.update(status="ok",evidence_ids=[f["fact_id"]]); evidence[f["fact_id"]]=fact_evidence(f)
+                        if f.get("tag")==DERIVED_LIABILITIES_TAG:
+                            if not f.get("derivation_json"):
+                                raise ValueError("Missing derivation lineage for calculated liabilities")
+                            derivation=json.loads(f["derivation_json"])
+                            inputs=derivation["inputs"]
+                            ids=[i["fact_id"] for i in inputs]
+                            for i in inputs: evidence[i["fact_id"]]=fact_evidence(i)
+                            row.update(formula=derivation["formula"],calculation_id=f["fact_id"],
+                                       evidence_ids=[f["fact_id"],*ids],value_type="derived")
+                            calcs.append({**row,"inputs":inputs})
                     else: row={"ticker":t,"fiscal_year":y,"metric":m,"status":"missing","reason":"No unambiguous matching fact"}
                 table.append(row)
     return table,calcs,evidence,{"sql":sql,"params":params}

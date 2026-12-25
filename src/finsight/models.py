@@ -19,7 +19,7 @@ class OllamaBackend:
     name="ollama"
     def __init__(self):
         self.url=os.getenv("FINSIGHT_OLLAMA_URL","http://127.0.0.1:11434").rstrip("/")
-        self.model=os.getenv("FINSIGHT_OLLAMA_MODEL","qwen2.5:7b")
+        self.model=os.getenv("FINSIGHT_OLLAMA_MODEL","qwen2.5:3b")
         self.timeout=int(os.getenv("FINSIGHT_TIMEOUT","120"))
     def generate(self,system,payload):
         return self._generate(system,payload,"json",700)
@@ -39,7 +39,16 @@ class OllamaBackend:
             else:
                 # An empty enum is invalid JSON Schema. Constrain the whole array.
                 metric_schema["maxItems"]=0
-        return self._generate(system,payload,schema,256 if is_planner else 700)
+        # Limit the single-metric fallback schema to the shortlist and a real
+        # abstention choice. Intersect against the schema's approved enum.
+        if "metric_choices" in payload and "metric" in schema.get("properties",{}):
+            prop=schema["properties"]["metric"]
+            allowed=set(prop.get("enum",[]))
+            choices=list(dict.fromkeys(m for m in payload["metric_choices"] if m in allowed))
+            if "clarify" not in choices or len(choices)<2:
+                raise ValueError("Invalid semantic metric choices")
+            prop["enum"]=choices
+        return self._generate(system,payload,schema,256 if is_planner or "metric_catalog" in payload else 700)
 
     def _generate(self,system,payload,output_format,max_tokens):
         response=requests.post(self.url+"/api/chat",json={"model":self.model,"stream":False,"format":output_format,

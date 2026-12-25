@@ -23,6 +23,27 @@ def table_rows(table):
         if any(x["text"] for x in cells): result.append(cells)
     return result
 
+def table_item_heading(table, rows):
+    """Recognize a layout table used as a section heading, not a data table.
+
+    Some 10-Ks put the Item label and its title in separate cells, with
+    an additional empty layout row. table_rows already drops empty rows.
+    Require exactly one substantive row and two nonempty cells; reject
+    linked navigation entries, nested tables and numeric values.
+    """
+    if len(rows)!=1 or table.find("table") or table.find("a",href=True):
+        return None
+    cells=[cell["text"] for cell in rows[0] if cell["text"]]
+    if len(cells)!=2:
+        return None
+    label,title=cells
+    match=ITEM.fullmatch(label)
+    if not match or match.group(2) or not re.match(r"[A-Za-z]",title):
+        return None
+    heading=f"{label} {title}"
+    return heading if len(heading)<=220 else None
+
+
 def page_header_blocks(blocks):
     """Identify printed page furniture: page number, PART, bare Item label.
 
@@ -47,11 +68,20 @@ def parse_document(html,doc,chunk_words=220,overlap=35):
     for el in list(soup.find_all(lambda t: isinstance(t,Tag) and (t.has_attr("hidden") or "display:none" in str(t.get("style","")).lower().replace(" ","")))):
         if el.parent is not None: el.decompose()
     blocks=[]
+    table_headings=0
     for el in soup.find_all(list(BLOCKS|{"table"})):
         if el.find_parent("table") or el.find_parent("a"): continue
         if el.name=="table":
             rs=table_rows(el)
-            if rs: blocks.append(("table",el,rs))
+            if rs:
+                heading=table_item_heading(el,rs)
+                if heading is not None:
+                    # Preserve the block index and reuse the existing Item
+                    # boundary/scoring logic for both selected and excluded sections.
+                    blocks.append(("text",el,heading))
+                    table_headings+=1
+                else:
+                    blocks.append(("table",el,rs))
         else:
             if el.find(list(BLOCKS|{"table"})): continue
             t=clean(el.get_text(" ",strip=True))
@@ -122,6 +152,7 @@ def parse_document(html,doc,chunk_words=220,overlap=35):
     return records,{"sections":{sec:score for sec,(_,_,score) in chosen.items()},
                     "chunk_count":len(records),"section_chunk_counts":counts,
                     "page_header_blocks_ignored":len(ignored),
+                    "table_item_headings_detected":table_headings,
                     "quality_warnings":warnings}
 
 def parse_snapshot(path):

@@ -1,8 +1,38 @@
 # Changelog
 
+<!-- finsight-five-company-v2-reviewed-2026-12-25 -->
+
+## 2026-12-26 — Windows portability and local deployment hardening
+
+- Made native FAISS acceleration explicit (`FINSIGHT_USE_FAISS=true`) instead of importing it automatically; scoped NumPy inner-product retrieval remains the exact, portable default.
+- Replaced the fixed issuer-name map with aliases derived from each loaded snapshot, so newly ingested supported issuers can be resolved without a code edit.
+- Removed the optional native FAISS package from the default ML requirements and documented its opt-in installation path.
+- Made Docker Compose first-run usable with an image-seeded fictional fixture and a named data volume; real SEC snapshots remain an explicit bind-mount configuration.
+- Tightened CORS origin parsing and documented the environment setting.
+- Reconciled active five-company release-candidate documentation with the retained three-company historical baseline.
+- Verified the full offline suite in this workspace: 155 passed, 1 skipped, 8 subtests passed. Docker build/run remains unverified because Docker was unavailable.
+
+## 2026-12-25 — five-company V2 evaluation reviewed
+
+- Completed guarded query robustness development and preserved the legacy route.
+- Expanded to a separate five-company FY2022–2024 corpus; repaired Amazon table-heading parsing and reviewed liabilities derivation. Preserved original snapshot.
+- Added source-reviewed 30-case benchmark and focused retrieval/evidence V2 patch.
+- Recorded paired V1/V2 strict success 24/30 → 27/30, retrieval refs 9/14 → 14/14, answer refs 7/14 → 11/14; numeric 23/23 unchanged. Risk-delta regression remains.
+- Documented remaining three strict failures, CPU latency, run configuration and non-independent benchmark caveat; added aggregate reproducibility artifacts.
+- Reported 131 passed, 1 skipped. Documentation-only release review; five-company UI acceptance, feature-branch publication/CI, Docker and cloud not confirmed.
+
+
 Changes are listed in application order. Dates describe this project work, not
 formal package release dates. No release version is invented. Preserve all
 earlier patches before adding subsequent ones.
+
+## 2026-12-25 — Pre-deployment query robustness update
+
+- Initial GitHub publication reported successful at commit 664d08e.
+- Added opt-in guarded semantic router, metric catalog and clause focusing; scope and unsupported-request checks. Preserve legacy mode and tool-owned numbers.
+- Added routing-only CLI, 18 fixture / 30 dev / 30 challenge cases, router config metadata, API and UI diagnostics. Selected 3B Ollama default; no model upgrade.
+- Offline tested; real SEC/BGE/Qwen evaluation pending. Original benchmark directories and metrics unchanged.
+- Added living DEVELOPMENT_JOURNAL.md and Chapter 18A guide.
 
 ## 2026-12-25 — local full-stack smoke checks completed
 

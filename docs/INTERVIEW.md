@@ -56,3 +56,7 @@ Test every demo prompt on your own snapshot before interview. If network unavail
 - **What is the limitation of your dataset?** Frozen historical filings, small universe, missing facts and heuristic HTML parsing. The synthetic test only proves software behavior.
 - **How do you evaluate?** Fixed corpus, held-out reviewed cases, reference passage coverage, numerical accuracy, structural citation validity and latency. FinanceBench is separate retrieval-only evaluation.
 - **How does it differ from ResolveAI?** ResolveAI uses PEFT and workflow automation; FinSight demonstrates retrieval-intensive research and verified numerical analytics.
+
+## Query robustness (upgrade under evaluation)
+
+Explain why alias-limited planning missed paraphrases; the selectable new route uses controlled financial vocabulary and typed LLM proposal plus BGE similarity agreement only for unfamiliar numeric clauses. Never let LLM guess values. Mention targeted offline fixture results separately from old real held-back results, and say real neural upgrade evaluation remains pending.

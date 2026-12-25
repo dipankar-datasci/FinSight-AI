@@ -2,7 +2,7 @@
 
 ## Verification status
 
-Real-data local React/FastAPI smoke checks have been reported complete (see [LOCAL_APPLICATION_TEST_REPORT.md](LOCAL_APPLICATION_TEST_REPORT.md)). GitHub upload, GitHub Actions and Docker/cloud deployment remain unverified; these deployment instructions describe planned procedures. See [PROJECT_STATUS.md](../PROJECT_STATUS.md).
+Real-data local React/FastAPI smoke checks have been reported complete (see [LOCAL_APPLICATION_TEST_REPORT.md](LOCAL_APPLICATION_TEST_REPORT.md)). Initial GitHub upload is reported complete (664d08e on main); GitHub Actions and Docker/cloud deployment remain unverified; these deployment instructions describe planned procedures. See [PROJECT_STATUS.md](../PROJECT_STATUS.md).
 Use the selected local model and actual evaluated reranker rather than generic
 defaults. No public real-data deployment has been verified.
 
@@ -11,12 +11,13 @@ defaults. No public real-data deployment has been verified.
 Install Docker Desktop on Windows, ensure it is running. From project root:
 ```powershell
 docker compose build
-docker compose run --rm finsight python -m finsight demo-init --snapshot demo
 docker compose up -d
 docker compose ps
 docker compose logs finsight
 ```
-Open http://127.0.0.1:8000; the same container serves frontend and API. Data and reports are mounted from local folders. The logs directory under the data mount is writable; no private env file baked into image. Stop with `docker compose down`.
+Open http://127.0.0.1:8000; the same container serves frontend and API. The image contains a fictional offline `demo` snapshot, and Compose's initially empty `finsight_data` named volume is populated from it automatically. No private env file is baked into the image. Stop with `docker compose down`; use `docker compose down -v` only when you intentionally want to discard the local named volume.
+
+To run a prepared real SEC snapshot, change the data-volume line in `compose.yaml` from `finsight_data:/app/data` to `./data:/app/data`. That bind mount replaces the bundled fixture, so ensure the selected `FINSIGHT_SNAPSHOT` already exists under `data/` before starting the container.
 
 ## Real semantic index + host LLM
 
@@ -27,6 +28,7 @@ $env:FINSIGHT_SNAPSHOT="sec_fy22_24"
 $env:FINSIGHT_BACKEND="ollama"
 $env:FINSIGHT_OLLAMA_MODEL="qwen2.5:3b"
 $env:FINSIGHT_RERANKER="lexical" # Selected local benchmark configuration
+$env:FINSIGHT_QUERY_ROUTER="semantic" # Only after real-data upgrade acceptance
 docker compose build
 docker compose up -d
 ```
@@ -113,3 +115,5 @@ actual Actions result; it has not yet been run on the user's remote.
 Only after the local demo works. An EC2 instance with Docker can run the container, but model memory and inference speed may be problematic on small free-tier machines. AWS billing/eligibility and network/storage fees change. Do not assume public hosting or GPU is free. Configure budgets, restrictive firewall, authentication, HTTPS and no public model endpoint; avoid secrets in images/commits. If deploying purely a CPU fixture, label it as such. For actual use locally, a tested local GPU demo and short recorded walkthrough are enough.
 
 Do not use Colab as persistent backend hosting.
+
+Run [Chapter 18A](QUERY_ROBUSTNESS.md) before deployment. Keep validated settings and record Docker/cloud results in [DEVELOPMENT_JOURNAL.md](../DEVELOPMENT_JOURNAL.md).

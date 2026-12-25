@@ -1,5 +1,16 @@
 # FinSight AI — A–Z manual run guide
 
+<!-- finsight-five-company-v2-reviewed-2026-12-25 -->
+
+## Current run path — five-company V2
+
+For the already prepared snapshot `sec_five_fy22_24`, use the
+[five-company release checklist](FIVE_COMPANY_RELEASE_GUIDE.md).
+It specifies the current environment, correct V2 report, local five-company UI
+checks and Git review. Do not repeat data ingestion, parsing, fact normalization
+or indexing. The original three-company setup below is retained for reproducibility.
+
+
 **Recommended order:** run the synthetic fixture first. Then build a single real filing, then the 3-company snapshot, then the neural models, then evaluation and deployment. Do not start everything at once.
 
 ## Resume an existing implementation
@@ -106,7 +117,7 @@ python -m pip install -r requirements-ml.txt
 python -m finsight build-index --snapshot sec_fy22_24 --embedding bge --device cpu
 python -m finsight validate --snapshot sec_fy22_24
 ```
-If faiss-cpu fails on Windows, install only sentence-transformers and rerun; NumPy exact search fallback is automatic. BGE model downloads from Hugging Face on first use; use cached files for offline demo. If GPU available set --device cuda for indexing, and `$env:FINSIGHT_DEVICE="cuda"` for query process. For Ollama using GPU, keep embedding/reranking on CPU if VRAM contention occurs.
+NumPy exact search is the portable default. Install and enable `faiss-cpu` only after validating its native package on the host: `$env:FINSIGHT_USE_FAISS="true"`. BGE model downloads from Hugging Face on first use; use cached files for offline demo. If GPU available set --device cuda for indexing, and `$env:FINSIGHT_DEVICE="cuda"` for query process. For Ollama using GPU, keep embedding/reranking on CPU if VRAM contention occurs.
 
 ## Part 5 — local LLM (selected: Qwen2.5-3B)
 
@@ -124,7 +135,7 @@ ollama pull qwen2.5:3b
 
 Use the existing downloaded tag if available. Do not download 7B or benchmark
 multiple LLMs just to continue this project. Set the selected model in each
-PowerShell terminal because generic code/config defaults still use 7B.
+PowerShell terminal for reproducibility; optional HF/Colab default remains 7B.
 
 ```powershell
 $env:FINSIGHT_OLLAMA_MODEL="qwen2.5:3b"
@@ -371,3 +382,7 @@ Next phase: GitHub repository preparation and safe publication. See [DEPLOYMENT.
 | Eval config changed | Create fresh run folder; resume only same configuration and source hashes |
 
 **When you complete each phase**, commit relevant code, inspect artifacts and write a short note on what you verified. Do not skip the source validation stage.
+
+## Chapter 18A: upgrade before deployment
+
+Follow [QUERY_ROBUSTNESS.md](QUERY_ROBUSTNESS.md) and record each command/result in [DEVELOPMENT_JOURNAL.md](../DEVELOPMENT_JOURNAL.md). Initial GitHub push is complete; real upgrade evaluation, CI, Docker and cloud are pending.

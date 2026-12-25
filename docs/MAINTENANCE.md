@@ -141,3 +141,7 @@ never copy an actual identifying SEC contact email into docs.
 For a public portfolio, use actual measured evidence and a small demo; a local
 application is not a production deployment. No mandatory paid service, GPU,
 fine-tuning, graph database, vision model or checkpoint.
+
+## Living development journal
+
+After every implementation milestone, failed experiment, fix or deployment attempt, append a dated entry to [DEVELOPMENT_JOURNAL.md](../DEVELOPMENT_JOURNAL.md) with problem, root cause, changed files, commands, observed results, remaining limitation and next action. Update PROJECT_STATUS, CHANGELOG and EXPERIMENT_LOG when applicable. Preserve earlier results.

@@ -6,9 +6,14 @@ from pathlib import Path
 import hashlib, os
 import numpy as np
 from .common import tokens,read_jsonl,load,dump,sha
+from .evidence import focused_lexical_scores
 BGE="BAAI/bge-small-en-v1.5"
 RERANK="BAAI/bge-reranker-base"
 STOP=set("the a an to of for in is was are were did does do what how and or on at compare between from with which this company disclosed report fiscal year risks risk show tell me".split())
+
+def faiss_enabled():
+    """Keep the optional native acceleration opt-in; NumPy is exact and portable."""
+    return os.getenv("FINSIGHT_USE_FAISS","").strip().casefold() in {"1","true","yes"}
 
 class Embedder:
     def __init__(self,kind,device="cpu"):
@@ -38,10 +43,11 @@ def build_index(path,kind="hash",device="cpu"):
     vectors=emb.encode([r["search_text"] for r in chunks])
     np.save(path/"vectors.npy",vectors,allow_pickle=False)
     faiss_used=False
-    try:
-        import faiss
-        index=faiss.IndexFlatIP(vectors.shape[1]); index.add(vectors); faiss.write_index(index,str(path/"index.faiss")); faiss_used=True
-    except ImportError: pass
+    if faiss_enabled():
+        try:
+            import faiss
+            index=faiss.IndexFlatIP(vectors.shape[1]); index.add(vectors); faiss.write_index(index,str(path/"index.faiss")); faiss_used=True
+        except ImportError: pass
     meta={"embedding":kind,"model":BGE if kind=="bge" else "hash-1024-v1","revision":os.getenv("FINSIGHT_BGE_REVISION") or "default",
           "rows":len(chunks),"dim":vectors.shape[1],
           "chunks_sha256":sha((path/"chunks.jsonl").read_bytes()),"vectors_sha256":sha((path/"vectors.npy").read_bytes()),"faiss_exported":faiss_used}
@@ -83,18 +89,38 @@ class Retriever:
         docs=[self.chunks[i]["search_text"] for i in ids]
         qvec=self.embed.encode([query],query=True)[0]
         # FAISS IndexFlatIP scoped to allowed rows; exact NumPy fallback.
-        try:
-            import faiss
-            idx=faiss.IndexFlatIP(len(qvec)); idx.add(np.ascontiguousarray(self.vectors[ids]))
-            scores,order=idx.search(np.asarray([qvec],dtype=np.float32),min(20,len(ids)))
-            dense=[(ids[int(i)],float(s)) for i,s in zip(order[0],scores[0]) if i>=0]
-            dense=sorted(dense,key=lambda p:(-p[1],p[0]))
-        except ImportError:
+        if faiss_enabled():
+            try:
+                import faiss
+                idx=faiss.IndexFlatIP(len(qvec)); idx.add(np.ascontiguousarray(self.vectors[ids]))
+                scores,order=idx.search(np.asarray([qvec],dtype=np.float32),min(20,len(ids)))
+                dense=[(ids[int(i)],float(s)) for i,s in zip(order[0],scores[0]) if i>=0]
+                dense=sorted(dense,key=lambda p:(-p[1],p[0]))
+            except ImportError:
+                dense=ranked(self.vectors[ids]@qvec,ids,20)
+        else:
             dense=ranked(self.vectors[ids]@qvec,ids,20)
         sparse=ranked(bm25(query,docs),ids,20)
         sparse=[p for p in sparse if p[1]>0]
         order={"dense":dense,"sparse":sparse}.get(mode)
-        if order is None: order=rrf([dense,sparse])[:24]
+        focus_scores=None
+        if mode=="agentic" and self.reranker=="lexical":
+            scope=tuple({str(self.chunks[i].get(field,"")) for i in ids for field in ("ticker","company")})
+            focus_scores=focused_lexical_scores(query,[self.chunks[i]["text"] for i in ids],scope)
+        if focus_scores is not None and any(score>0 for score in focus_scores):
+            # Three bounded candidate lists. Keep their full union before
+            # reranking so a focused lexical candidate cannot disappear at
+            # the earlier RRF truncation step.
+            topic_sparse=[p for p in ranked(focus_scores,ids,20) if p[1]>0]
+            combined=rrf([dense,sparse,topic_sparse])
+            topic_by_id=dict(zip(ids,focus_scores))
+            max_topic=max(focus_scores)
+            max_rrf=max(score for _,score in combined)
+            order=sorted([(i,0.8*topic_by_id[i]/max_topic+0.2*score/max_rrf)
+                          for i,score in combined],key=lambda p:(-p[1],p[0]))
+        else:
+            focus_scores=None
+            if order is None: order=rrf([dense,sparse])[:24]
         query_terms=set(tokens(query))-STOP
         if mode in {"reranked","agentic"}:
             if self.reranker=="bge":
@@ -103,7 +129,7 @@ class Retriever:
                     self.cross=CrossEncoder(RERANK,device=self.device,revision=os.getenv("FINSIGHT_RERANK_REVISION") or None)
                 scores=self.cross.predict([(query,self.chunks[i]["search_text"]) for i,_ in order],batch_size=8,show_progress_bar=False)
                 order=ranked(np.asarray(scores).reshape(-1),[i for i,_ in order],24)
-            else:
+            elif focus_scores is None:
                 # Explicitly labelled deterministic fallback; not a learned reranker.
                 order=sorted([(i, len(query_terms&set(tokens(self.chunks[i]["text"])))/max(1,len(query_terms))+0.01*s)
                               for i,s in order],key=lambda p:(-p[1],p[0]))

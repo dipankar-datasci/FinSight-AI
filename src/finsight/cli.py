@@ -20,7 +20,7 @@ def main():
     a=command("ingest")
     a.add_argument("--tickers",nargs="+",default=["AAPL","MSFT","GOOGL"]);a.add_argument("--years",nargs="+",type=int,default=[2022,2023,2024])
     command("parse")
-    a=command("normalize-facts");a.add_argument("--overrides",type=Path)
+    a=command("normalize-facts");a.add_argument("--overrides",type=Path);a.add_argument("--balance-sheet-reviews",type=Path)
     a=command("build-index");embed(a)
     command("validate")
     a=command("ask");inference(a)
@@ -32,6 +32,8 @@ def main():
     a=command("evaluate");inference(a);a.add_argument("--cases",type=Path,required=True);a.add_argument("--out",type=Path,required=True)
     a.add_argument("--modes",nargs="+",choices=["dense","sparse","hybrid","reranked","agentic"],default=["dense","hybrid","reranked","agentic"])
     a.add_argument("--limit",type=int);a.add_argument("--allow-draft",action="store_true")
+    a=command("routing-eval");inference(a);a.add_argument("--cases",type=Path,required=True);a.add_argument("--out",type=Path,required=True)
+    a.add_argument("--router",choices=["legacy","semantic","general"],required=True)
     a=command("financebench-prepare",False);a.add_argument("--source",type=Path,required=True);a.add_argument("--out",type=Path,required=True);embed(a)
     a=command("financebench-eval",False);a.add_argument("--data",type=Path,required=True);a.add_argument("--out",type=Path,required=True)
     a.add_argument("--modes",nargs="+",choices=["dense","sparse","hybrid","reranked"],default=["dense","hybrid","reranked"])
@@ -59,7 +61,7 @@ def main():
                 result=parse_snapshot(path)
             elif args.cmd=="normalize-facts":
                 from .facts import normalize_snapshot
-                result=normalize_snapshot(path,args.overrides)
+                result=normalize_snapshot(path,args.overrides,args.balance_sheet_reviews)
             elif args.cmd=="build-index":
                 from .retrieval import build_index
                 result=build_index(path,args.embedding,args.device)
@@ -79,6 +81,9 @@ def main():
                 if not set(args.metrics)<=ALL_METRICS: raise ValueError("Unknown metric. Allowed: "+", ".join(sorted(ALL_METRICS)))
                 table,calcs,evidence,details=compare(FactStore(path,checked_snapshot(path)),args.tickers,args.years,args.metrics)
                 result={"table":table,"calculations":calcs,"citations":list(evidence.values()),"query":details}
+            elif args.cmd=="routing-eval":
+                from .routing_eval import evaluate_routing
+                result=evaluate_routing(path,args.cases,args.out,args.backend,args.reranker,args.router)
             elif args.cmd=="make-eval":
                 from .evaluation import create_cases
                 result=create_cases(path,args.out)

@@ -1,5 +1,17 @@
 # FinSight AI — Final historical SEC evaluation
 
+<!-- finsight-five-company-v2-reviewed-2026-12-25 -->
+
+## Latest evaluation: five-company V2
+
+For the expanded historical dataset and current release candidate, see
+[five-company final evaluation and failure review](FIVE_COMPANY_FINAL_EVALUATION.md).
+Measured 27/30 strict development/regression successes, 23/23 numeric fields,
+14/14 retrieved reference labels and 11/14 answer reference labels.
+The following older **three-company** evaluation remains a separate historical record.
+Do not treat the two different suites as a direct accuracy comparison.
+
+
 **Recorded:** 2026-12-25  
 **Status:** both fixed 54-case test runs completed; case-level semantic review and final run-config comparison pending. Local UI checks subsequently completed; public deployment not verified.
 
@@ -100,3 +112,7 @@ Compress-Archive -Path reports/sec_test_rules_lexical_v2,reports/sec_test_qwen3b
 ## Next checkpoint
 
 Chapter 15 benchmark execution complete. Review flagged predictions post hoc; optional Chapter 16 FinanceBench is deferred. Chapter 17 local UI functional checks completed (see [local application report](LOCAL_APPLICATION_TEST_REPORT.md)). Next: Chapter 18 GitHub repository preparation, then Docker, CI and optional deployment verification. Follow [RUN_GUIDE.md](RUN_GUIDE.md) Part 8 and [PROJECT_STATUS.md](../PROJECT_STATUS.md).
+
+## Later upgrade notice (2026-12-25)
+
+All metrics in this report predate the optional semantic router and remain frozen legacy results. New routing-only fixture checks are separate. No new real-data accuracy claim until benchmarked. See [QUERY_ROBUSTNESS.md](QUERY_ROBUSTNESS.md).

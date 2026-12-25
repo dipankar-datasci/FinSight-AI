@@ -8,12 +8,18 @@
 
 There is no SFT or fine-tuning dataset. The fixture generator makes fictional annual filings and facts to exercise the end-to-end code. No real financial data is bundled or fabricated.
 
-## Active snapshot — sec_fy22_24
+## Active snapshot — sec_five_fy22_24
 
-The fixed historical snapshot reports 3 companies × 3 fiscal years = 9 original
-10-K filings, 7,090 chunks (2,021 text + 5,069 table rows), and 81 normalized
-accounting facts with no unresolved rows. The BGE-small index has 384 dimensions
-and FAISS export. See [PROJECT_STATUS.md](../PROJECT_STATUS.md) for fingerprints.
+The active fixed historical snapshot reports 5 companies × 3 fiscal years = 15
+original 10-K filings, 11,568 chunks (3,675 text + 7,893 table rows), and 135
+normalized accounting facts, including three reviewed Amazon-liabilities
+derivations. The BGE-small index has 384 dimensions. NumPy exact search is the
+portable default; a FAISS export is optional and must be explicitly enabled.
+See [PROJECT_STATUS.md](../PROJECT_STATUS.md) for the release-candidate status.
+
+The earlier `sec_fy22_24` snapshot (AAPL, MSFT and GOOGL; 9 filings, 7,090
+chunks and 81 facts) is retained as a historical baseline. Do not combine its
+evaluation results with the five-company V2 benchmark.
 
 The initial draft numeric cases (81 dev / 42 test) were cross-checked against
 the original consolidated SEC statements, and derived ratios independently

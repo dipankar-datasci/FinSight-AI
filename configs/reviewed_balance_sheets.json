@@ -1,0 +1,26 @@
+{
+  "0001018724-23-000004": {
+    "reviewed": true,
+    "accession": "0001018724-23-000004",
+    "filing_sha256": "c294eb17884002b805d959d9354174645679e37c846cc0484b867701b980f7c8",
+    "facts_sha256": "acddb7c0a6973a1fd08372de3b292298a34eae7f42a7eedc4bdebd3ac659c8fd",
+    "equity_tag": "StockholdersEquity",
+    "note": "Reviewed uploaded consolidated balance sheet: total assets and total stockholders' equity are the complete balance-sheet totals; current liabilities and three noncurrent liability categories reconcile to assets less equity. No separate temporary or noncontrolling equity line in this balance sheet."
+  },
+  "0001018724-24-000008": {
+    "reviewed": true,
+    "accession": "0001018724-24-000008",
+    "filing_sha256": "0b34f621dabb0d960c360875875272cf601352b96b6ae7136ee9bcbd6f3acb05",
+    "facts_sha256": "acddb7c0a6973a1fd08372de3b292298a34eae7f42a7eedc4bdebd3ac659c8fd",
+    "equity_tag": "StockholdersEquity",
+    "note": "Reviewed uploaded consolidated balance sheet: total assets and total stockholders' equity are the complete balance-sheet totals; current liabilities and three noncurrent liability categories reconcile to assets less equity. No separate temporary or noncontrolling equity line in this balance sheet."
+  },
+  "0001018724-25-000004": {
+    "reviewed": true,
+    "accession": "0001018724-25-000004",
+    "filing_sha256": "36f81d11f20572ebe34d859dfba212c9f8dd9a7cfaa75ceec82af73a5d97960b",
+    "facts_sha256": "acddb7c0a6973a1fd08372de3b292298a34eae7f42a7eedc4bdebd3ac659c8fd",
+    "equity_tag": "StockholdersEquity",
+    "note": "Reviewed uploaded consolidated balance sheet: total assets and total stockholders' equity are the complete balance-sheet totals; current liabilities and three noncurrent liability categories reconcile to assets less equity. No separate temporary or noncontrolling equity line in this balance sheet."
+  }
+}

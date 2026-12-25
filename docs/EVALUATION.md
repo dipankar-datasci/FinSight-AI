@@ -63,3 +63,7 @@ FinanceBench reference: Islam et al., "FinanceBench: A New Benchmark for Financi
 ## Completed frozen test
 
 See [FINAL_EVALUATION_REPORT.md](FINAL_EVALUATION_REPORT.md) for the 54-case rules/Qwen results, strict reference scoring limitations and next post-hoc review. Both runs are complete; do not tune on this now-exposed test. FinanceBench is optional and deferred.
+
+## Query routing regression (Chapter 18A)
+
+See [QUERY_ROBUSTNESS.md](QUERY_ROBUSTNESS.md) for the separate routing-eval command. It measures status, intent, requested metric set and scope; not answer quality or source coverage. Author-created fixture/dev/challenge are not blinded labels. Preserve V2 results; current real neural/answer benchmark pending.

@@ -451,3 +451,29 @@ Status: planned | running | finished | failed | superseded
 
 A new configuration needs a new run directory; never overwrite historical
 measurements or report estimated timings as actual timings.
+
+## 2026-12-25 — query robustness patch, offline only
+
+Targeted synthetic 18-case routing-only comparison, rules + lexical, hash embeddings: legacy 4/18 correct routes, semantic 18/18; expected-stop but ready 6 vs 0. Median 0.12 vs 1.09 ms. This is a targeted regression, not a generalization measure. Workspace pytest passed 101 tests with one dependency deprecation warning (mock neural agreement). Vite production build succeeded. Real Qwen/BGE, SEC snapshot routing and answer runs pending; see [QUERY_ROBUSTNESS.md](QUERY_ROBUSTNESS.md). Original evaluation records remain unchanged.
+
+<!-- finsight-five-company-v2-reviewed-2026-12-25 -->
+
+## EXP — Five-company V1 versus V2 (2026-12-25)
+
+Same `sec_five_fy22_24` snapshot, 30 reviewed cases, 23 numeric fields, 14 passage labels;
+semantic router, Ollama qwen2.5:3b, agentic, BGE-small-en-v1.5, lexical, top-k 4, CPU.
+V1 and V2 configs match except code hash and timestamp. V1-informed improvements make this
+an exposed development/regression benchmark, not an independent test.
+
+| Run | Strict success | Numeric | Retrieval refs | Answer refs | MRR | Median / P95 |
+|---|---:|---:|---:|---:|---:|---:|
+| `sec_five_benchmark_qwen_v1` | 24/30 | 23/23 | 9/14 | 7/14 | .5909 | 29.50 ms / 49.72 s |
+| `sec_five_benchmark_qwen_v2` | 27/30 | 23/23 | 14/14 | 11/14 | .7727 | 32.65 ms / 43.84 s |
+
+Both 30/30 statuses and 53/53 citation IDs. Four fail-to-pass, one pass-to-fail.
+V2 still misses labeled answer evidence on three cases (-17, -24, -26);
+risk-delta regressed to 1/3. Local regression reported 131 passed, 1 skipped.
+Run configs, original compact outputs, and exact case definitions:
+[evaluation_artifacts/five_company](evaluation_artifacts/five_company/).
+See [case-level review](FIVE_COMPANY_FINAL_EVALUATION.md). No further tuning on these cases.
+

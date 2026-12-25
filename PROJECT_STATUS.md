@@ -1,6 +1,45 @@
 # FinSight AI — Project status
 
-**Last updated: 2026-12-25** · Active stage: Chapter 18 — GitHub repository preparation (Chapter 17 local full-stack checks complete; Chapter 15 post-hoc case review pending; Chapter 16 optional/deferred)
+<!-- finsight-five-company-v2-reviewed-2026-12-25 -->
+
+## CURRENT STATUS — five-company V2, 2026-12-25
+
+**Active phase:** pre-deployment release candidate acceptance. The original project was pushed
+at reported commit `664d08e`; the improvements are on reported local branch
+`improve/query-robustness`. New commit, push and CI have not been confirmed.
+
+| Milestone | Observed state |
+|---|---|
+| Original SEC pipeline, historical benchmark, local UI | Complete for the 3-company baseline |
+| Query robustness | Semantic router implemented; dev routing 30/30 after guarded LLM/BGE candidate improvement; routing-only, not answer accuracy |
+| Five-company dataset | 15 filings, 11,568 chunks, 135 facts, 0 unresolved after reviewed Amazon derivation |
+| Five-company V1/V2 | 24/30 → 27/30 strict success; status 30/30, numeric 23/23, retrieval 14/14, answer passages 11/14 |
+| Local regression | 155 passed, 1 skipped, 8 subtests passed on 2026-12-26; NumPy exact retrieval default on Windows |
+| V2 case-level failure review | Complete; three failures retained, risk-delta regression documented |
+| Five-company frontend/API smoke | Pending; earlier three-company UI tests were completed |
+| New Git commit / remote push / CI | Pending verification |
+| Docker / cloud deployment | Pending |
+
+**Local demonstration settings:** `sec_five_fy22_24`; `semantic` router;
+`ollama`; `qwen2.5:3b`; CPU embedding/reranking; `lexical`; top-k 4.
+Evaluation dashboard: `reports/sec_five_benchmark_qwen_v2/metrics.json`.
+Keep `sec_fy22_24` intact as a baseline. Do not rebuild either snapshot or run more tuning on the exposed benchmark.
+
+**Latest portability check:** native FAISS is now opt-in because automatic loading
+can crash in some Windows environments. The supported default is exact scoped
+NumPy inner-product retrieval. Docker Compose now seeds the fictional `demo`
+snapshot into its named volume on first start; Docker build/run is still unverified
+in this workspace because Docker was unavailable.
+
+**Next step:** [five-company release checklist](docs/FIVE_COMPANY_RELEASE_GUIDE.md), starting with local API/UI.
+[Final V2 benchmark and limitations](docs/FIVE_COMPANY_FINAL_EVALUATION.md).
+
+### Historical status records (retained below)
+
+The earlier checkpoints below describe the prior stages, not the active release candidate.
+
+
+**Last updated: 2026-12-25** · Active stage: Chapter 18A — pre-deployment query robustness (initial GitHub publication complete; local upgrade verification pending)
 
 This is the single entry point for resuming the project. It records observed
 results on the developer's Windows machine and marks untested steps explicitly.
@@ -35,10 +74,7 @@ production service.
 | Selected reranker | Lexical; benchmark configuration, top-k 4, agentic mode |
 | Evaluation split | 101 dev, 54 held-back test, 8 previously exposed smoke cases |
 
-**Configuration warning:** code defaults and `.env.example` still name 7B as
-the generic fallback. Set `FINSIGHT_OLLAMA_MODEL=qwen2.5:3b` explicitly in
-every new terminal/session until you intentionally change the default configuration.
-Do not confuse the optional HF/Colab 7B path with the selected local model.
+**Configuration:** selected Ollama tag qwen2.5:3b (now also the Ollama fallback default). Set FINSIGHT_OLLAMA_MODEL explicitly for reproducibility. Optional HF/Colab 7B is separate. Legacy router remains the runtime default unless configured; choose semantic explicitly for upgrade testing. Historical scores below are legacy-router results.
 
 Snapshot structural validation reported `status: ok`. Index fingerprints reported:
 
@@ -74,7 +110,9 @@ These identify the observed local build; confirm current hashes before comparing
 | Qwen post-patch development pilot | Complete | 26/26 strict success, 15/15 numeric fields, 15/15 answer reference labels |
 | Held-back 54-case evaluation | Both runs complete | Rules 48/54, Qwen 47/54; both 44/44 numeric fields; final config/prediction review pending |
 | Real-data FastAPI and React UI | Functional checks complete (reported) | 7 planned checks plus current-price check; source-link opening and full semantic review not independently confirmed |
-| GitHub upload, CI, Docker/deployment | Pending | Verify locally and record actual commits/runs/deployment |
+| Initial GitHub upload | Complete (reported) | main commit 664d08e pushed successfully |
+| Query robustness upgrade | Implemented in patch, real-data testing pending | 101 offline tests; targeted fixture 4/18 → 18/18 routes; actual Qwen+BGE pending |
+| GitHub CI, Docker/cloud | Pending | Verify Actions, then Docker/cloud after upgrade evaluation |
 | Public FinanceBench track | Optional, not run | Keep separate if attempted |
 
 ## Observed development findings (not final held-back results)
@@ -128,31 +166,11 @@ for timing, caveats, and all observations. Not a production deployment.
 
 ## Resume here — next human action
 
-**Chapter 18: prepare GitHub repository.** No code, index or data rebuild
-required for this documentation milestone. Keep the local runtime snapshot and
-detailed evaluation reports on the laptop; do not publish credentials or large
-generated artifacts.
+Initial GitHub publication succeeded: dipankar-datasci/FinSight-AI, commit 664d08e on main. The downloaded GitHub ZIP is the authoritative pre-upgrade source. The new patch has not been pushed or executed on Dipankar's real SEC snapshot.
 
-From a new PowerShell terminal:
+**Chapter 18A:** [Follow the query robustness guide](docs/QUERY_ROBUSTNESS.md). Apply the patch on a feature branch in the existing Windows project. Preserve data, private environment, report folders and legacy results. Run tests and paired routing dev comparisons; review actual failures and run end-to-end regression. Only then expand to five companies in a new snapshot. CI, Docker and cloud remain pending.
 
-```powershell
-cd D:\FinSight-AI
-git --version
-git status --short --branch
-git remote -v
-```
-
-If Git reports that the folder is not a repository, this is normal before
-initialization. Do not initialize over an existing Git repository or overwrite
-an existing remote. Review remotes privately (redact secrets in any output
-shared). Follow [DEPLOYMENT.md](docs/DEPLOYMENT.md#github-workflow) for the new
-or existing repository path and safe staging checklist. Human actions:
-inspect .gitignore and tracked files, create remote if necessary, authenticate,
-commit and push. Record the actual commit hash and CI result after verification.
-
-To relaunch the tested local UI, follow [RUN_GUIDE.md](docs/RUN_GUIDE.md) Part 8.
-Keep both evaluation folders unchanged; post-hoc review remains pending.
-GitHub, Docker, CI and cloud deployment have not yet been verified.
+See [DEVELOPMENT_JOURNAL.md](DEVELOPMENT_JOURNAL.md) for the chronological problem/fix record. Append an entry after each future milestone.
 
 ## Updating this tracker
 

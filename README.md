@@ -3,6 +3,26 @@
 
 FinSight AI is a local-first corporate research platform. It retrieves annual filing evidence, queries standardized XBRL financial facts, calculates ratios with exact decimal arithmetic, and compares disclosed risks across fiscal years. It is designed for a solo placement project, **not** a trading platform or provider of investment recommendations.
 
+
+<!-- finsight-five-company-v2-reviewed-2026-12-25 -->
+
+## Current release candidate — five-company V2 (2026-12-25)
+
+**Current stage:** core implementation and expanded-data development benchmark complete;
+five-company local UI acceptance, feature-branch publication/CI, Docker and cloud pending.
+
+- Historical SEC snapshot: `sec_five_fy22_24`, AAPL/MSFT/GOOGL/AMZN/META, FY2022–2024, 15 filings, 11,568 chunks, 135 normalized facts (three reviewed derivations), zero unresolved.
+- Agentic RAG: guarded semantic query router, BGE-small-en-v1.5 embeddings, hybrid retrieval, lexical reranker, Qwen2.5:3b via Ollama, safe SQL and exact Decimal calculations.
+- Reviewed 30-case **exposed development/regression benchmark**: V1 24/30 (80%) → V2 27/30 (90%) strict task success; numeric 23/23, retrieval reference recall 14/14, answer reference coverage 11/14, citation ID validity 53/53.
+- Reported regression suite: 131 passed, 1 skipped. Numeric and mixed workflows performed well on the compact suite; narrative latency and paired-year evidence selection remain limitations.
+
+Read [current evaluation and failure review](docs/FIVE_COMPANY_FINAL_EVALUATION.md),
+[release checklist](docs/FIVE_COMPANY_RELEASE_GUIDE.md), [project status](PROJECT_STATUS.md)
+and [living development journal](DEVELOPMENT_JOURNAL.md).
+
+The older three-company benchmark, commands and progress notes retained below are historical;
+use the five-company release checklist for the current local demonstration. No live market or investment advice.
+
 ## Project status — 2026-12-25
 
 **Resume from [PROJECT_STATUS.md](PROJECT_STATUS.md)** for the current working
@@ -11,16 +31,24 @@ in [CHANGELOG.md](CHANGELOG.md) and measured runs in
 [docs/EXPERIMENT_LOG.md](docs/EXPERIMENT_LOG.md). The
 [maintenance guide](docs/MAINTENANCE.md) explains how to keep these files current.
 
-The real historical snapshot contains nine FY2022–2024 SEC reports, 7,090 parsed
-chunks, 81 normalized facts and a 384-dimensional BGE embedding index. The local
-LLM selected for this implementation is Ollama `qwen2.5:3b`. The reviewed
+The active real historical snapshot contains fifteen FY2022–2024 SEC reports
+across AAPL, MSFT, GOOGL, AMZN and META, 11,568 parsed chunks, 135 normalized
+facts and a 384-dimensional BGE embedding index. The earlier three-company,
+nine-filing snapshot remains a preserved historical baseline. The local LLM
+selected for this implementation is Ollama `qwen2.5:3b`. The reviewed
 evaluation set has 101 development, 54 held-back test and 8 exposed smoke cases.
 Deterministic development and all four retrieval comparisons have been measured;
 lexical is selected for the CPU agentic pilot. The paired 26-case pilot is
 complete (rules 17/26, Qwen 18/26 strict successes; both 15/15 numeric fields
 and 5/15 answer passage labels). Failure diagnosis is complete; the post-patch rules pilot achieved 24/26 strict
 successes, 15/15 numeric fields and 13/15 answer reference labels. Qwen v2 achieved 26/26 strict successes, 15/15 numeric fields and 15/15 answer
-reference coverage on the same pilot. Local regression: 66 passed, 1 skipped. The frozen 54-case test yielded 48/54 strict successes for rules (88.89%) and 47/54 for Qwen (87.04%). Both achieved 44/44 numeric fields, 11/15 reference retrieval recall and 7/15 reference passage coverage in answers. These are strict benchmark results, not semantic answer accuracy. Qwen remains the selected demonstration model, not the accuracy winner. See [the final evaluation report](docs/FINAL_EVALUATION_REPORT.md) for limitations and the seven flagged Qwen cases. Real-data React/FastAPI functional testing completed locally: financial queries, calculated margins, narrative RAG, mixed tool calling, multi-year disclosure comparison, guarded unsupported requests and the evaluation dashboard. See [local application test report](docs/LOCAL_APPLICATION_TEST_REPORT.md) for observations and limitations. Next: GitHub publication; CI, Docker and cloud deployment remain pending.
+reference coverage on the same pilot. Local regression: 66 passed, 1 skipped. The frozen 54-case test yielded 48/54 strict successes for rules (88.89%) and 47/54 for Qwen (87.04%). Both achieved 44/44 numeric fields, 11/15 reference retrieval recall and 7/15 reference passage coverage in answers. These are strict benchmark results, not semantic answer accuracy. Qwen remains the selected demonstration model, not the accuracy winner. See [the final evaluation report](docs/FINAL_EVALUATION_REPORT.md) for limitations and the seven flagged Qwen cases. Real-data React/FastAPI functional testing completed locally: financial queries, calculated margins, narrative RAG, mixed tool calling, multi-year disclosure comparison, guarded unsupported requests and the evaluation dashboard. See [local application test report](docs/LOCAL_APPLICATION_TEST_REPORT.md) for observations and limitations. Initial GitHub publication completed (reported commit 664d08e). Next is query robustness testing before CI, Docker and cloud deployment.
+
+## Query robustness upgrade (Chapter 18A)
+
+See [query robustness guide](docs/QUERY_ROBUSTNESS.md) for upgrade, routing comparisons, actual Qwen/BGE checks, full-answer regression and optional five-company expansion. The selectable semantic router improves query understanding with guarded metric mapping, clause splitting and scope checks. Legacy remains available. Historical scores above are unchanged; the upgrade has passed offline tests, not yet real-data evaluation.
+
+Read and maintain the [development journal](DEVELOPMENT_JOURNAL.md) for the complete chronological implementation history, problems, improvements, evidence and next actions.
 
 ## Start here
 
@@ -97,7 +125,7 @@ flowchart LR
 | Model | Rule backend for offline demonstration; Ollama and Transformers HF for actual language-model-assisted planning and evidence selection |
 | UI/API | React/Vite, FastAPI, source drawer, comparison charts, calculation lineage, traces, optional evaluation view |
 | Evaluation | Synthetic case suite, source-reviewed real-data benchmark, separate optional FinanceBench page retrieval |
-| Deployment | Local Docker Compose, CPU CI, optional cloud guidance |
+| Deployment | Local Docker Compose with an auto-initialized fictional fixture, CPU CI, optional cloud guidance |
 
 The model selects extractive quotes rather than writing uncontrolled financial prose. This deliberately trades fluent synthesis for auditable evidence. An exact excerpt can still be irrelevant, incomplete or misleading in isolation; semantic support requires human assessment. Risk comparison describes retrieved wording, not true risk severity. The SQL path is **constrained Text-to-SQL**, not arbitrary model-authored SQL. No vision, VLM, fine-tuning, multi-agent supervisor or graph database is needed.
 
