@@ -30,7 +30,7 @@ from .query_understanding import (
     unsupported_reason,
 )
 from .retrieval import Retriever
-from .schemas import Plan, Query, QuoteSelection
+from .schemas import FilingQuery, Plan, Query, QuoteSelection
 
 logger = logging.getLogger(__name__)
 
@@ -81,6 +81,8 @@ SECTION_1A_TRIGGER = re.compile(
 class State(TypedDict, total=False):
     request_id: str
     query: dict
+    doc_id: str | None
+    filing_doc: dict | None
     tickers: list[str]
     years: list[int]
     plan: dict
@@ -268,6 +270,8 @@ class Engine:
     def validate(self, s):
         q = Query.model_validate(s["query"])
         semantic = self.query_router == "semantic" and q.mode == "agentic"
+        locked_doc_id = s.get("doc_id")
+        locked_doc = s.get("filing_doc")
         if semantic:
             reason = unsupported_reason(q.question)
             if reason:
@@ -279,7 +283,21 @@ class Engine:
             return {"stop": "unsupported", "missing": ["Historical research only; no forecasts, investment actions or arbitrary commands."]}
         ts, ys, err = scope_for(q, self.manifest, self.company_aliases)
         if err:
+            if locked_doc:
+                return {
+                    "stop": "clarification_needed",
+                    "missing": [
+                        f"{err} Locked to filing {locked_doc['ticker']} FY{locked_doc['fiscal_year']} ({locked_doc_id}). Exit filing mode to compare across filings."
+                    ],
+                }
             return {"stop": "clarification_needed", "missing": [err]}
+        if locked_doc and (ts != [locked_doc["ticker"]] or ys != [locked_doc["fiscal_year"]]):
+            return {
+                "stop": "clarification_needed",
+                "missing": [
+                    f"Question falls outside locked filing {locked_doc['ticker']} FY{locked_doc['fiscal_year']} ({locked_doc_id}). Exit filing mode to analyze other companies or fiscal years."
+                ],
+            }
         if semantic:
             pairs = {(d["ticker"], d["fiscal_year"]) for d in self.manifest["documents"]}
             absent = [f"{t} FY{y}" for t in ts for y in ys if (t, y) not in pairs]
@@ -334,6 +352,11 @@ class Engine:
             return stop("clarification_needed", "Specify a supported financial metric.")
         if p.intent != "numeric" and len(s["tickers"]) * len(s["years"]) > 8:
             return stop("clarification_needed", "Narrative comparison supports up to eight company/year pairs. Narrow scope.")
+        if s.get("doc_id") and "revenue_growth_pct" in p.metrics:
+            return stop(
+                "clarification_needed",
+                "Year-over-year revenue growth requires the prior fiscal year's filing; exit single-filing mode to compute cross-filing growth.",
+            )
         return {"plan": p.model_dump(), "document_focus": r.focus, "_event": event}
 
     def plan(self, s):
@@ -403,6 +426,11 @@ class Engine:
             return stop("clarification_needed", "Specify a supported financial metric.")
         if p.intent != "numeric" and len(s["tickers"]) * len(s["years"]) > 8:
             return stop("clarification_needed", "Narrative comparison supports up to eight company/year pairs. Narrow scope.")
+        if s.get("doc_id") and "revenue_growth_pct" in p.metrics:
+            return stop(
+                "clarification_needed",
+                "Year-over-year revenue growth requires the prior fiscal year's filing; exit single-filing mode to compute cross-filing growth.",
+            )
         return {"plan": p.model_dump(), "_event": event}
 
     def execute(self, s):
@@ -428,9 +456,11 @@ class Engine:
             section = "1a" if SECTION_1A_TRIGGER.search(question) and intent != "numeric" and s.get("retries", 0) == 0 else None
             for t in s["tickers"]:
                 for y in s["years"]:
-                    matches = self.retriever.search(question, [t], [y], mode=mode, section=section, k=self.top_k)
+                    matches = self.retriever.search(
+                        question, [t], [y], mode=mode, section=section, k=self.top_k, doc_id=s.get("doc_id")
+                    )
                     evidence.update({x["id"]: x for x in matches})
-                    events.append({"tool": "document_search", "ticker": t, "fy": y, "retrieved": len(matches), "section": section, "query": question})
+                    events.append({"tool": "document_search", "ticker": t, "fy": y, "retrieved": len(matches), "section": section, "query": question, "doc_id": s.get("doc_id")})
         missing.extend(
             f'{r["ticker"]} FY{r["fiscal_year"]} {r["metric"]}: {r.get("reason", "unavailable")}'
             for r in table
@@ -511,10 +541,14 @@ class Engine:
         question = s.get("query", {}).get("question")
         focus = s.get("document_focus") or (document_question(question, intent) if question else None)
         cap = 1 if intent == "risk_delta" else 2
+        locked_doc_id = s.get("doc_id")
         for r in s.get("quotes", []):
             e = s["evidence"].get(r.get("id"))
             quote = clean(r.get("quote", ""))
             if not e or e["kind"] == "fact" or len(quote) < 12 or quote not in clean(e["text"]):
+                rejected += 1
+                continue
+            if locked_doc_id and e.get("doc_id") != locked_doc_id:
                 rejected += 1
                 continue
             if focus is not None and not relevant(focus, quote, e.get("section"), self.scope_words):
@@ -536,7 +570,13 @@ class Engine:
             )
         table = []
         for row in s.get("table", []):
-            if row["status"] == "ok" and not all(i in s["evidence"] for i in row["evidence_ids"]):
+            if row["status"] == "ok" and (
+                not all(i in s["evidence"] for i in row["evidence_ids"])
+                or (
+                    locked_doc_id
+                    and not all(s["evidence"][i].get("doc_id") == locked_doc_id for i in row["evidence_ids"])
+                )
+            ):
                 rejected += 1
                 table.append({**row, "status": "missing", "reason": "Evidence lineage verification failed"})
                 continue
@@ -559,7 +599,7 @@ class Engine:
         return {"quotes": quotes, "repaired": s.get("repaired", 0) + 1}
 
     def base_result(self, s, status: str) -> dict:
-        return {
+        result = {
             "request_id": s["request_id"],
             "snapshot_id": self.manifest["snapshot_id"],
             "dataset_kind": self.manifest["kind"],
@@ -582,6 +622,17 @@ class Engine:
             "reranker": self.retriever.reranker,
             "query_router": self.query_router if s.get("query", {}).get("mode") == "agentic" else "legacy",
         }
+        if s.get("filing_doc"):
+            fd = s["filing_doc"]
+            result["filing_scope"] = {
+                "doc_id": fd["doc_id"],
+                "ticker": fd["ticker"],
+                "company": fd.get("company"),
+                "fiscal_year": fd["fiscal_year"],
+                "period_end": fd.get("period_end"),
+                "source_url": fd.get("source_url"),
+            }
+        return result
 
     def stop(self, s):
         return {"result": self.base_result(s, s["stop"])}
@@ -657,10 +708,35 @@ class Engine:
         )
         return {"result": result}
 
+    def resolve_filing(self, doc_id: str) -> dict:
+        """Resolve a unique filing document from the active manifest."""
+        matches = [d for d in self.manifest.get("documents", []) if d.get("doc_id") == doc_id]
+        if not matches:
+            raise KeyError(f"Unknown filing document ID: {doc_id}")
+        if len(matches) > 1:
+            raise ValueError(f"Ambiguous filing document ID in manifest: {doc_id}")
+        return matches[0]
+
+    def query_filing(self, request: FilingQuery) -> dict:
+        """Execute a strict single-filing query locked to a unique manifest doc_id."""
+        doc = self.resolve_filing(request.doc_id)
+        scoped_query = Query(
+            question=request.question,
+            tickers=[doc["ticker"]],
+            fiscal_years=[doc["fiscal_year"]],
+            mode=request.mode,
+        )
+        return self._run_query(scoped_query, doc_id=doc["doc_id"], filing_doc=doc)
+
     def query(self, request: Query) -> dict:
+        return self._run_query(request)
+
+    def _run_query(self, request: Query, doc_id: str | None = None, filing_doc: dict | None = None) -> dict:
         initial = {
             "request_id": uuid.uuid4().hex,
             "query": request.model_dump(),
+            "doc_id": doc_id,
+            "filing_doc": filing_doc,
             "trace": [],
             "evidence": {},
             "missing": [],

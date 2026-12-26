@@ -16,7 +16,7 @@ fiscal year years risks risk show tell me its their our your they it
 about as by against under across including applicable if only also one each both related factors
 change changed changes changing difference differences over time
 earlier later same unchanged wording comparable excerpt excerpts
-major main disclosure disclosures explain question give please matter
+major main key summary summarize item section disclosure disclosures explain question give please matter
 identify identified associate associated consider considered
 would could can should may might will has have had been being
 """.split())
@@ -28,7 +28,7 @@ SOURCE_CONTEXT = re.compile(
     r"\b(?:in|from|according to)\s+"
     r"(?:(?:the|its|their|this|that|company['’]s)\s+)?"
     r"(?:(?:fy\s*)?(?:19|20)\d{2}\s+)?"
-    r"(?:annual\s+(?:report|filing)s?|(?:form\s+)?10\s*[-–]?\s*k(?:\s+filing)?|filing)"
+    r"(?:annual\s+(?:report|filing)s?|(?:form\s+)?10\s*[-–]?\s*k(?:\s+filing)?|filing|item\s+\d+[a-z]?)"
     r"(?=\s*[?.!,;:]*\s*$)", re.I
 )
 

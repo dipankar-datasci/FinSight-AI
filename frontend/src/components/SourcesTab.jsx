@@ -1,8 +1,9 @@
 import React, { useMemo, useState } from "react";
+import { ExternalLink, Search } from "lucide-react";
 import { runQuery } from "../api";
 import { EvidenceDrawer } from "./EvidenceDrawer";
 
-export default function SourcesTab({ universe }) {
+export default function SourcesTab({ universe, onAskAboutFiling }) {
   const companies = universe?.companies || [];
   const [searchTicker, setSearchTicker] = useState("ALL");
   const [searchYear, setSearchYear] = useState("ALL");
@@ -20,6 +21,8 @@ export default function SourcesTab({ universe }) {
     const out = [];
     for (const c of companies) {
       for (const y of c.years || []) {
+        if (searchTicker !== "ALL" && c.ticker !== searchTicker) continue;
+        if (searchYear !== "ALL" && y.year !== Number(searchYear)) continue;
         out.push({
           ticker: c.ticker,
           company: c.name,
@@ -30,8 +33,8 @@ export default function SourcesTab({ universe }) {
         });
       }
     }
-    return out.sort((a, b) => a.ticker.localeCompare(b.ticker) || a.year - b.year);
-  }, [companies]);
+    return out.sort((a, b) => a.ticker.localeCompare(b.ticker) || b.year - a.year);
+  }, [companies, searchTicker, searchYear]);
 
   const onSearchPassages = async (e) => {
     e.preventDefault();
@@ -57,80 +60,98 @@ export default function SourcesTab({ universe }) {
 
   return (
     <div className="stack-lg">
+      {/* Reference Filings Search Header matching Video 02:35 */}
       <section className="panel">
-        <div className="panel-head">
-          <div>
-            <h3>Filing Keyword &amp; Topic Search</h3>
-            <span className="muted-copy">Search across SEC Form 10-K disclosures with section coordinates and direct filing preview.</span>
+        <form onSubmit={onSearchPassages} className="search-inline-form" style={{ alignItems: "end" }}>
+          <div className="field-block">
+            <label htmlFor="filings-ticker" className="ref-search-label">Company Symbol</label>
+            <select id="filings-ticker" className="select-input" value={searchTicker} onChange={(e) => setSearchTicker(e.target.value)}>
+              <option value="ALL">All Companies</option>
+              {companies.map((c) => (
+                <option key={c.ticker} value={c.ticker}>{c.ticker} — {c.name}</option>
+              ))}
+            </select>
           </div>
-          <span className="muted-count">{universe?.chunks_count?.toLocaleString() || "—"} sections &amp; passages</span>
-        </div>
-        <form onSubmit={onSearchPassages} className="search-inline-form">
-          <select className="select-input" value={searchTicker} onChange={(e) => setSearchTicker(e.target.value)}>
-            <option value="ALL">Top 2 Companies</option>
-            {companies.map((c) => (
-              <option key={c.ticker} value={c.ticker}>{c.ticker} — {c.name}</option>
-            ))}
-          </select>
-          <select className="select-input" value={searchYear} onChange={(e) => setSearchYear(e.target.value)}>
-            <option value="ALL">Latest FY</option>
-            {allYears.map((yr) => (
-              <option key={yr} value={yr}>FY{yr}</option>
-            ))}
-          </select>
-          <input
-            type="text"
-            className="text-input"
-            placeholder="Search disclosures (e.g., cybersecurity, supply chain concentration, antitrust)..."
-            value={passageQuery}
-            onChange={(e) => setPassageQuery(e.target.value)}
-          />
-          <button type="submit" className="btn btn-primary" disabled={loading}>
-            {loading ? "Searching..." : "Search Filings"}
+          <div className="field-block">
+            <label htmlFor="filings-year" className="ref-search-label">Fiscal Year</label>
+            <select id="filings-year" className="select-input" value={searchYear} onChange={(e) => setSearchYear(e.target.value)}>
+              <option value="ALL">All FYs</option>
+              {allYears.map((yr) => (
+                <option key={yr} value={yr}>FY{yr}</option>
+              ))}
+            </select>
+          </div>
+          <div className="field-block">
+            <label htmlFor="filings-kw" className="ref-search-label">Search Disclosure Clauses</label>
+            <input
+              id="filings-kw"
+              type="text"
+              className="ref-underline-input"
+              placeholder="e.g., cybersecurity, supply chain, antitrust..."
+              value={passageQuery}
+              onChange={(e) => setPassageQuery(e.target.value)}
+            />
+          </div>
+          <button type="submit" className="btn btn-primary" disabled={loading || !passageQuery.trim()}>
+            <Search size={14} />
+            {loading ? "Searching..." : "Search Reports"}
           </button>
         </form>
-        {error && <div className="alert alert-danger">{error}</div>}
+        {error && <div className="alert alert-danger" style={{ marginTop: "10px" }}>{error}</div>}
       </section>
 
       {searchResult && (
         <EvidenceDrawer
           citations={searchResult.citations || []}
-          title={`Matching Form 10-K Passages (${searchResult.scope?.tickers?.join(", ")} · ${searchResult.scope?.fiscal_years?.map((y) => `FY${y}`).join(", ")})`}
+          title={`Matching Passages (${searchResult.scope?.tickers?.join(", ")} · ${searchResult.scope?.fiscal_years?.map((y) => `FY${y}`).join(", ")})`}
         />
       )}
 
+      {/* Reference Filings Table matching Video 02:40 */}
       <section className="panel">
-        <div className="panel-head">
-          <h3>SEC Form 10-K Filings</h3>
-          <span className="muted-count">{filings.length} audited filing{filings.length === 1 ? "" : "s"}</span>
-        </div>
         <div className="table-wrap">
           <table className="data-table">
             <thead>
               <tr>
-                <th>Ticker</th>
-                <th>Company Name</th>
-                <th>Fiscal Year</th>
-                <th>Period End</th>
-                <th>Accession Number</th>
-                <th>Original Filing</th>
+                <th>PERIOD END</th>
+                <th>TYPE</th>
+                <th>ACCESSION</th>
+                <th>LINK</th>
+                <th>ACTION</th>
               </tr>
             </thead>
             <tbody>
               {filings.map((f) => (
                 <tr key={f.doc_id}>
-                  <td><span className="pill pill-dark">{f.ticker}</span></td>
-                  <td>{f.company}</td>
-                  <td>FY{f.year}</td>
-                  <td className="mono">{f.period_end}</td>
-                  <td className="mono">{f.doc_id}</td>
+                  <td className="mono">{f.period_end} (FY{f.year})</td>
+                  <td><strong>{f.ticker} 10-K</strong> <span className="muted-copy">— {f.company}</span></td>
+                  <td className="mono muted-copy">{f.doc_id}</td>
                   <td>
                     {typeof f.source_url === "string" && f.source_url.startsWith("https://") ? (
-                      <a className="ext-link" href={f.source_url} target="_blank" rel="noreferrer">
-                        SEC EDGAR ↗
+                      <a
+                        className="btn btn-secondary btn-sm"
+                        style={{ borderColor: "var(--accent)", color: "var(--accent)" }}
+                        href={f.source_url}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        View Report
+                        <ExternalLink size={12} />
                       </a>
                     ) : (
                       <span className="muted-copy">Local Fixture</span>
+                    )}
+                  </td>
+                  <td>
+                    {onAskAboutFiling && (
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        style={{ background: "#f8fafc", color: "#0a1220" }}
+                        onClick={() => onAskAboutFiling(f)}
+                      >
+                        Chat
+                      </button>
                     )}
                   </td>
                 </tr>

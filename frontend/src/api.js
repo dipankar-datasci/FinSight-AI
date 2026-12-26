@@ -1,10 +1,31 @@
 /**
  * Typed HTTP client helpers for the FinSight AI FastAPI backend.
- * Uses relative paths so Vite dev proxy and FastAPI static serving both work.
+ * Uses same-origin session cookies + in-memory CSRF tokens (never persisted to localStorage).
  */
 
+let csrfToken = "";
+let unauthorizedHandler = null;
+
+export function setCsrfToken(token) {
+  csrfToken = token || "";
+}
+
+export function setUnauthorizedHandler(fn) {
+  unauthorizedHandler = typeof fn === "function" ? fn : null;
+}
+
 async function requestJson(url, options = {}) {
-  const response = await fetch(url, options);
+  const method = (options.method || "GET").toUpperCase();
+  const headers = { ...(options.headers || {}) };
+  if (method !== "GET" && method !== "HEAD" && csrfToken) {
+    headers["X-CSRF-Token"] = csrfToken;
+  }
+  const response = await fetch(url, {
+    ...options,
+    method,
+    headers,
+    credentials: "same-origin",
+  });
   const text = await response.text();
   let data = null;
   if (text) {
@@ -15,6 +36,9 @@ async function requestJson(url, options = {}) {
     }
   }
   if (!response.ok) {
+    if (response.status === 401 && !url.startsWith("/api/v1/auth/") && unauthorizedHandler) {
+      unauthorizedHandler();
+    }
     const detail = data?.detail || `Request failed (HTTP ${response.status})`;
     const error = new Error(typeof detail === "string" ? detail : JSON.stringify(detail));
     error.status = response.status;
@@ -22,6 +46,48 @@ async function requestJson(url, options = {}) {
   }
   return data;
 }
+
+/* ---------- Authentication ---------- */
+
+export function getAuthConfig() {
+  return requestJson("/api/v1/auth/config");
+}
+
+export function getMe() {
+  return requestJson("/api/v1/auth/me");
+}
+
+export function registerAccount(payload) {
+  return requestJson("/api/v1/auth/register", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function loginAccount(payload) {
+  return requestJson("/api/v1/auth/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function logoutAccount() {
+  return requestJson("/api/v1/auth/logout", {
+    method: "POST",
+  });
+}
+
+export function updateProfile(payload) {
+  return requestJson("/api/v1/auth/profile", {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+/* ---------- Core Corpus & Analytics ---------- */
 
 export function getHealth() {
   return requestJson("/health");
@@ -47,6 +113,14 @@ export function runQuery(payload) {
   });
 }
 
+export function runFilingQuery(payload) {
+  return requestJson("/api/v1/filings/query", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
 export function getEvaluations(reportId = "") {
   const qs = reportId ? `?report_id=${encodeURIComponent(reportId)}` : "";
   return requestJson(`/api/v1/evaluations${qs}`);
@@ -54,4 +128,136 @@ export function getEvaluations(reportId = "") {
 
 export function getEvidenceContext(evidenceId) {
   return requestJson(`/api/v1/evidence/${encodeURIComponent(evidenceId)}`);
+}
+
+/* ---------- Conversational Copilot ---------- */
+
+export function listConversations() {
+  return requestJson("/api/v1/conversations");
+}
+
+export function createConversation(payload) {
+  return requestJson("/api/v1/conversations", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function getConversation(id) {
+  return requestJson(`/api/v1/conversations/${encodeURIComponent(id)}`);
+}
+
+export function updateConversation(id, payload) {
+  return requestJson(`/api/v1/conversations/${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteConversation(id) {
+  return requestJson(`/api/v1/conversations/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  });
+}
+
+export function sendConversationMessage(conversationId, payload) {
+  return requestJson(`/api/v1/conversations/${encodeURIComponent(conversationId)}/messages`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+/* ---------- Watchlists ---------- */
+
+export function getWatchlists() {
+  return requestJson("/api/v1/watchlists");
+}
+
+export function createWatchlist(payload) {
+  return requestJson("/api/v1/watchlists", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteWatchlist(id) {
+  return requestJson(`/api/v1/watchlists/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  });
+}
+
+/* ---------- Research Memos ---------- */
+
+export function listMemos() {
+  return requestJson("/api/v1/memos");
+}
+
+export function createMemo(payload) {
+  return requestJson("/api/v1/memos", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function getMemo(id) {
+  return requestJson(`/api/v1/memos/${encodeURIComponent(id)}`);
+}
+
+export function updateMemo(id, payload) {
+  return requestJson(`/api/v1/memos/${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function attachMemoItem(memoId, payload) {
+  return requestJson(`/api/v1/memos/${encodeURIComponent(memoId)}/items`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteMemoItem(memoId, itemId) {
+  return requestJson(`/api/v1/memos/${encodeURIComponent(memoId)}/items/${encodeURIComponent(itemId)}`, {
+    method: "DELETE",
+  });
+}
+
+export function deleteMemo(id) {
+  return requestJson(`/api/v1/memos/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  });
+}
+
+export function memoMarkdownUrl(id) {
+  return `/api/v1/memos/${encodeURIComponent(id)}/export.md`;
+}
+
+/* ---------- Risk Screening ---------- */
+
+export function getScreeningRules() {
+  return requestJson("/api/v1/screening/rules");
+}
+
+export function runNumericScreening(payload) {
+  return requestJson("/api/v1/screening/numeric", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function runDisclosureScreening(payload) {
+  return requestJson("/api/v1/screening/disclosure", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
 }

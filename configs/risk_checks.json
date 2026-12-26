@@ -1,0 +1,53 @@
+{
+  "rule_version": "1.0.0",
+  "rules": [
+    {
+      "id": "liquidity",
+      "label": "Short-Term Liquidity (Current Ratio)",
+      "kind": "numeric",
+      "metric": "current_ratio",
+      "comparator": "lt",
+      "default_threshold": 1.0,
+      "min_threshold": 0.0,
+      "max_threshold": 10.0,
+      "unit": "ratio",
+      "description": "Flag when current ratio (current assets / current liabilities) is strictly below the configured threshold. Not proof of insolvency."
+    },
+    {
+      "id": "revenue_decline",
+      "label": "Revenue Growth (YoY)",
+      "kind": "numeric",
+      "metric": "revenue_growth_pct",
+      "comparator": "lt",
+      "default_threshold": 0.0,
+      "min_threshold": -100.0,
+      "max_threshold": 100.0,
+      "unit": "percent",
+      "description": "Flag when year-over-year revenue growth percentage falls strictly below the configured threshold. Requires consecutive prior-year filing."
+    },
+    {
+      "id": "cyber",
+      "label": "Cybersecurity Disclosures",
+      "kind": "disclosure",
+      "section": "1a",
+      "question_template": "What cybersecurity, data breach, ransomware, or network security risks were disclosed by {ticker} in FY{year}?",
+      "description": "Retrieve Item 1A cybersecurity and security-incident risk excerpts for manual analyst review."
+    },
+    {
+      "id": "regulatory",
+      "label": "Antitrust & Regulatory Disclosures",
+      "kind": "disclosure",
+      "section": "1a",
+      "question_template": "What antitrust, government investigation, privacy regulation, or regulatory litigation risks were disclosed by {ticker} in FY{year}?",
+      "description": "Retrieve Item 1A antitrust, privacy, and regulatory risk excerpts for manual analyst review."
+    },
+    {
+      "id": "supply_chain",
+      "label": "Supply-Chain Concentration",
+      "kind": "disclosure",
+      "section": "1a",
+      "question_template": "What supply chain, component sourcing, or manufacturing concentration risks were disclosed by {ticker} in FY{year}?",
+      "description": "Retrieve Item 1A supplier and component concentration risk excerpts for manual analyst review."
+    }
+  ]
+}

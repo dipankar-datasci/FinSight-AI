@@ -160,13 +160,25 @@ class Retriever:
             self._search_lengths = [sum(c.values()) for c in counters]
             self._text_tokens = [set(tokens(c["text"])) for c in self.chunks]
 
-    def search(self, query: str, tickers: list[str], years: list[int], mode: str = "reranked", section: str | None = None, k: int = 4):
+    def search(
+        self,
+        query: str,
+        tickers: list[str],
+        years: list[int],
+        mode: str = "reranked",
+        section: str | None = None,
+        k: int = 4,
+        doc_id: str | None = None,
+    ):
         if mode not in {"dense", "sparse", "hybrid", "reranked", "agentic"}:
             raise ValueError("Invalid retrieval mode")
         ids = [
             i
             for i, c in enumerate(self.chunks)
-            if c["ticker"] in tickers and c["fiscal_year"] in years and (section is None or c["section"] == section)
+            if c["ticker"] in tickers
+            and c["fiscal_year"] in years
+            and (section is None or c["section"] == section)
+            and (doc_id is None or c.get("doc_id") == doc_id)
         ]
         if not ids:
             return []

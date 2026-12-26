@@ -16,14 +16,19 @@ services:
       FINSIGHT_OLLAMA_URL: ${FINSIGHT_DOCKER_OLLAMA_URL:-http://host.docker.internal:11434}
       FINSIGHT_OLLAMA_MODEL: ${FINSIGHT_OLLAMA_MODEL:-qwen2.5:3b}
       FINSIGHT_EVAL_REPORT: ${FINSIGHT_DOCKER_EVAL_REPORT:-}
+      FINSIGHT_APP_DB: ${FINSIGHT_APP_DB:-/app/app_data/finsight.sqlite}
+      FINSIGHT_ALLOW_REGISTRATION: ${FINSIGHT_ALLOW_REGISTRATION:-1}
+      FINSIGHT_COOKIE_SECURE: ${FINSIGHT_COOKIE_SECURE:-}
       FINSIGHT_DEVICE: cpu
     volumes:
       # An empty named volume is initialized from the fixture included in the image.
-      # Use a bind mount instead only after preparing a real local snapshot.
+      # To use a prepared SEC snapshot locally, bind-mount ./data:/app/data:ro instead.
       - finsight_data:/app/data
+      - finsight_app_data:/app/app_data
       - ./reports:/app/reports:ro
     extra_hosts:
       - "host.docker.internal:host-gateway"
 
 volumes:
   finsight_data:
+  finsight_app_data:

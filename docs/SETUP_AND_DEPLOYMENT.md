@@ -1,37 +1,30 @@
 # Setup, Local Execution & Deployment Guide
 
-This guide covers cloning the repository, configuring CPU/GPU environments, running the full-stack application locally on Windows or Linux, and deploying with Docker.
+This guide covers cloning, local CPU execution, application persistence (`app_data/`), and Docker deployment.
 
 ---
 
 ## 1. Prerequisites
 
 - **Python**: 3.12+
-- **Node.js**: 20+ (only required when rebuilding `frontend/dist`)
-- **Ollama** *(recommended for local LLM narrative & paraphrase disambiguation)*: install from https://ollama.com and pull `qwen2.5:3b`:
-  ```bash
-  ollama pull qwen2.5:3b
-  ```
-- **Hardware**: Tested on an Intel Core i3-10110U laptop with 8 GB RAM (CPU-only execution).
+- **Node.js**: 20+ (to rebuild `frontend/dist`)
+- **Ollama**: https://ollama.com (`ollama pull qwen2.5:3b`)
+- **Hardware**: Verified on dual-core CPU laptop with 8 GB RAM (`FINSIGHT_DEVICE=cpu`).
 
 ---
 
 ## 2. Local Installation (Windows PowerShell)
 
 ```powershell
-git clone <your-repo-url> FinSight-AI
+git clone https://github.com/dipankar-datasci/FinSight-AI.git
 cd FinSight-AI
 
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 
-# Core API, LangGraph, FastAPI, Pydantic, pytest
 pip install -r requirements.txt -r requirements-dev.txt
-
-# Optional ML stack (BAAI/bge-small-en-v1.5 embeddings & optional cross-encoder)
 pip install -r requirements-ml.txt
 
-# Copy environment template
 Copy-Item .env.example .env
 ```
 
@@ -39,87 +32,55 @@ Copy-Item .env.example .env
 
 | Variable | Default | Description |
 |---|---|---|
-| `SEC_USER_AGENT` | *(empty)* | Required only when ingesting fresh filings from SEC EDGAR (`Name email@domain.com`) |
-| `FINSIGHT_HOME` | `data` | Root directory containing snapshot folders |
+| `SEC_USER_AGENT` | *(empty)* | Required only when ingesting fresh filings from SEC EDGAR |
+| `FINSIGHT_HOME` | `data` | Root directory containing read-only snapshots |
 | `FINSIGHT_SNAPSHOT` | `demo` | Active snapshot (`demo`, `sec_fy22_24`, or `sec_five_fy22_24`) |
+| `FINSIGHT_APP_DB` | `app_data/finsight.sqlite` | Separate writable SQLite DB for users, sessions, chats, watchlists, memos, and provenance cache |
+| `FINSIGHT_ALLOW_REGISTRATION` | `1` | Allow self-service signup (`0` disables open registration on remote demos) |
+| `FINSIGHT_COOKIE_SECURE` | *(auto)* | Set `true` behind HTTPS reverse proxy; leave empty for local loopback HTTP |
+| `FINSIGHT_DEMO_EMAIL` | *(empty)* | Optional env-provisioned demo account email (never hardcode passwords in Git) |
+| `FINSIGHT_DEMO_PASSWORD` | *(empty)* | Password for optional env-provisioned demo account (`>= 8` characters) |
 | `FINSIGHT_BACKEND` | `rules` | Inference backend (`rules`, `ollama`, or `hf`) |
 | `FINSIGHT_OLLAMA_URL` | `http://127.0.0.1:11434` | Ollama server URL |
-| `FINSIGHT_OLLAMA_MODEL` | `qwen2.5:3b` | Ollama model tag (`qwen2.5:3b` fits 8 GB RAM cleanly) |
+| `FINSIGHT_OLLAMA_MODEL` | `qwen2.5:3b` | Ollama model tag |
 | `FINSIGHT_QUERY_ROUTER` | `semantic` | Default Unified Hybrid Router (`legacy` reproduces baseline routing) |
-| `FINSIGHT_RERANKER` | `lexical` | Reranker mode (`lexical` fast CPU default, or `bge`) |
-| `FINSIGHT_DEVICE` | `cpu` | PyTorch device (`cpu` or `cuda`) |
-| `FINSIGHT_TOP_K` | `4` | Retrieved evidence chunks per query |
-| `FINSIGHT_CORS_ORIGINS` | `http://localhost:5173,http://127.0.0.1:5173` | Allowed frontend dev origins |
+| `FINSIGHT_RERANKER` | `lexical` | Fast CPU lexical reranker (`bge` optional cross-encoder) |
+| `FINSIGHT_DEVICE` | `cpu` | Device (`cpu` or `cuda`) |
+| `FINSIGHT_TOP_K` | `4` | Evidence chunks retrieved per query |
 
 ---
 
-## 3. Running Locally (CPU Mode)
+## 3. Running Locally
 
-### Option A: Quick Synthetic Demo (No Ollama or SEC Download Required)
 ```powershell
-python -m finsight demo-init --snapshot demo
-python -m finsight validate --snapshot demo
-uvicorn finsight.api:app --host 127.0.0.1 --port 8000
-```
+# 1. Pull Ollama model & verify snapshot
+ollama pull qwen2.5:3b
+python -m finsight validate --snapshot sec_five_fy22_24
 
-### Option B: Real SEC 5-Company Snapshot with Local Ollama
-```powershell
+# 2. Build frontend production bundle (optional if dist/ already exists)
+Push-Location frontend; npm ci; npm run build; Pop-Location
+
+# 3. Run FastAPI (serves API + compiled UI on http://127.0.0.1:8000)
 $env:FINSIGHT_SNAPSHOT = "sec_five_fy22_24"
 $env:FINSIGHT_BACKEND = "ollama"
 $env:FINSIGHT_OLLAMA_MODEL = "qwen2.5:3b"
 $env:FINSIGHT_QUERY_ROUTER = "semantic"
 uvicorn finsight.api:app --host 127.0.0.1 --port 8000
 ```
-Open `http://127.0.0.1:8000` to access the compiled React UI served directly by FastAPI.
-
-### Frontend Development Mode (Hot Reload)
-```powershell
-cd frontend
-npm install
-npm run dev     # Starts Vite on http://127.0.0.1:5173 (proxies /api and /health to :8000)
-npm run build   # Builds production bundle into frontend/dist/
-```
 
 ---
 
-## 4. Building a Fresh SEC Snapshot (Optional)
+## 4. Docker & Compose Deployment
 
-> **Note**: Pre-built snapshots (`sec_fy22_24`, `sec_five_fy22_24`) already include `vectors.npy` and `facts.sqlite`. Only run ingestion if creating a custom universe.
-
-```powershell
-$env:SEC_USER_AGENT = "FinSightResearch your.email@example.com"
-python -m finsight ingest --snapshot sec_custom --tickers AAPL MSFT --years 2022 2023 2024
-python -m finsight parse --snapshot sec_custom
-python -m finsight normalize-facts --snapshot sec_custom --balance-sheet-reviews configs/reviewed_balance_sheets.json
-python -m finsight build-index --snapshot sec_custom --embedding bge --device cpu
-python -m finsight validate --snapshot sec_custom
-```
-
----
-
-## 5. Docker & Docker Compose Deployment
-
-FinSight includes a multi-stage `Dockerfile` (builds `frontend/dist` with Node 22 and packages Python 3.12 Slim) and `compose.yaml`:
+`compose.yaml` mounts persistent volumes for snapshot data (`finsight_data:/app/data`), persistent user watchlists & memos (`finsight_app_data:/app/app_data` via `FINSIGHT_APP_DB`), and read-only `reports/`:
 
 ```powershell
-# Lightweight rules/demo container
-docker compose up --build
-
-# With local Ollama on host machine + mounted SEC snapshot
-$env:FINSIGHT_BACKEND = "ollama"
-$env:FINSIGHT_QUERY_ROUTER = "semantic"
+# Lightweight demo container
+$env:FINSIGHT_SNAPSHOT = "demo"
+$env:FINSIGHT_BACKEND = "rules"
 docker compose up --build
 ```
 
-> **Deployment Readiness vs Verified Cloud Deployment**: The container build, health check (`GET /health`), and Compose configuration are structured for local/containerized deployment; FinSight is **not** hosted on a public cloud URL by default so it incurs zero recurring hosting or LLM API costs.
+For real SEC snapshots (`sec_five_fy22_24`), build with `INSTALL_ML=true`, bind-mount your prepared `./data:/app/data:ro`, and set `FINSIGHT_SNAPSHOT=sec_five_fy22_24`, `FINSIGHT_BACKEND=ollama` pointing at `host.docker.internal:11434`.
 
----
-
-## 6. Troubleshooting
-
-| Symptom | Cause | Fix |
-|---|---|---|
-| Ollama `404 Client Error` on `/api/chat` | `FINSIGHT_OLLAMA_MODEL` points to an unpulled tag (e.g. `qwen2.5:7b`) | Run `ollama list`, pull `qwen2.5:3b`, and set `FINSIGHT_OLLAMA_MODEL=qwen2.5:3b` in `.env` |
-| `HTTP 429` from `/api/v1/query` | Single-flight lock active while previous CPU inference finishes | Wait for active query to complete (protects 8 GB hosts from OOM) |
-| `503 Snapshot ... missing` | `FINSIGHT_SNAPSHOT` points to an uninitialized directory | Run `python -m finsight demo-init --snapshot demo` or point `FINSIGHT_SNAPSHOT` to `sec_five_fy22_24` |
-| `bge` load slow on startup | First query loads `BAAI/bge-small-en-v1.5` weights onto CPU (~1–2s) | Warm up once via `/api/v1/query` or use `embedding="hash"` in unit tests |
+> **Status Note**: `docker compose config --quiet` passed; running `docker build` / `docker compose up` was not executed locally because Docker Desktop daemon (`dockerDesktopLinuxEngine`) was stopped. Default serving binds to `127.0.0.1` loopback; protect any non-local deployment behind HTTPS/authentication before exposing a writable `app_data` database.

@@ -27,3 +27,6 @@ venv/
 
 # Local backup and patch archives
 *.zip
+
+# Local SQLite application state (watchlists, saved memos)
+app_data/

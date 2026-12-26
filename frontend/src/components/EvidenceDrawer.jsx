@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { ExternalLink, FileSearch, X } from "lucide-react";
 import { getEvidenceContext } from "../api";
 
 function buildJumpUrl(item, matchedQuote = "") {
@@ -24,20 +25,20 @@ function buildJumpUrl(item, matchedQuote = "") {
 
 function renderHighlightedText(fullText, quoteText, expanded) {
   if (!quoteText) {
-    const isLong = fullText.length > 360;
-    const shown = expanded || !isLong ? fullText : `${fullText.slice(0, 360)}...`;
+    const isLong = fullText.length > 340;
+    const shown = expanded || !isLong ? fullText : `${fullText.slice(0, 340)}...`;
     return { node: shown, isLong };
   }
   const idx = fullText.toLowerCase().indexOf(quoteText.toLowerCase());
   if (idx === -1) {
-    const isLong = fullText.length > 360;
-    const shown = expanded || !isLong ? fullText : `${fullText.slice(0, 360)}...`;
+    const isLong = fullText.length > 340;
+    const shown = expanded || !isLong ? fullText : `${fullText.slice(0, 340)}...`;
     return { node: shown, isLong };
   }
   const endIdx = idx + quoteText.length;
   let winStart = 0;
   let winEnd = fullText.length;
-  if (!expanded && fullText.length > 420) {
+  if (!expanded && fullText.length > 400) {
     winStart = Math.max(0, idx - 110);
     winEnd = Math.min(fullText.length, endIdx + 140);
   }
@@ -52,7 +53,7 @@ function renderHighlightedText(fullText, quoteText, expanded) {
         {suffix}
       </>
     ),
-    isLong: fullText.length > 420,
+    isLong: fullText.length > 400,
   };
 }
 
@@ -111,8 +112,8 @@ function FilingContextModal({ ctx, loading, error, matchedQuote, onClose }) {
               {ctx ? `${ctx.company || ctx.ticker} — Filing Source Context` : "Loading Filing Source..."}
             </h3>
           </div>
-          <button type="button" className="btn btn-secondary" onClick={onClose}>
-            Close
+          <button type="button" className="icon-btn" onClick={onClose} aria-label="Close modal">
+            <X size={18} />
           </button>
         </header>
 
@@ -170,11 +171,12 @@ function FilingContextModal({ ctx, loading, error, matchedQuote, onClose }) {
 
             <div className="modal-foot">
               <span className="muted-copy">
-                Highlighted text shows the verified source evidence inside the SEC Form 10-K filing.
+                Highlighted text marks the exact verified excerpt inside the filing.
               </span>
               {typeof ctx.source_url === "string" && ctx.source_url.startsWith("https://") && (
-                <a className="btn btn-secondary" href={buildJumpUrl(ctx, matchedQuote)} target="_blank" rel="noreferrer">
-                  Open on SEC EDGAR ↗
+                <a className="btn btn-secondary btn-sm" href={buildJumpUrl(ctx, matchedQuote)} target="_blank" rel="noreferrer">
+                  Open on SEC EDGAR
+                  <ExternalLink size={12} />
                 </a>
               )}
             </div>
@@ -199,33 +201,25 @@ export function EvidenceCard({ item, highlighted = false, matchedQuote = "", onI
           <span className="pill pill-dark">{item.ticker}</span>
           <span className="pill">FY{item.fiscal_year}</span>
           {item.section && <span className="pill pill-soft">Item {item.section.toUpperCase()}</span>}
-          <span className="pill">{item.kind === "fact" ? "XBRL Statement" : "10-K Filing"}</span>
+          <span className="pill">{item.kind === "fact" ? "XBRL Fact" : "10-K Text"}</span>
         </div>
-        <div className="evidence-actions">
-          {hasHttpLink && (
-            <a className="ext-link" href={jumpUrl || item.source_url} target="_blank" rel="noreferrer">
-              SEC EDGAR ↗
-            </a>
-          )}
-        </div>
+        {hasHttpLink && (
+          <a className="ext-link" href={jumpUrl || item.source_url} target="_blank" rel="noreferrer">
+            SEC EDGAR
+            <ExternalLink size={11} />
+          </a>
+        )}
       </header>
 
       {(item.locator || item.doc_id) && (
         <div className="locator-bar">
           <div className="locator-info">
-            {item.locator && (
-              <span className="locator-text">
-                <strong>Filing Position:</strong> {item.locator}
-              </span>
-            )}
+            {item.locator && <span className="locator-text">{item.locator}</span>}
             {item.doc_id && <code className="locator-doc">Accession: {item.doc_id}</code>}
           </div>
           {onInspectLocation && (
-            <button
-              type="button"
-              className="locator-btn"
-              onClick={() => onInspectLocation(item, matchedQuote)}
-            >
+            <button type="button" className="locator-btn" onClick={() => onInspectLocation(item, matchedQuote)}>
+              <FileSearch size={12} />
               View in Filing
             </button>
           )}
@@ -242,7 +236,7 @@ export function EvidenceCard({ item, highlighted = false, matchedQuote = "", onI
   );
 }
 
-export function EvidenceDrawer({ citations = [], claims = [], highlightId = null, title = "Sources & Citations" }) {
+export function EvidenceDrawer({ citations = [], claims = [], highlightId = null, title = "Sources & Citations", embedded = false }) {
   const [modalState, setModalState] = useState({ open: false, loading: false, ctx: null, error: "", matchedQuote: "" });
 
   if (!citations.length) {
@@ -272,12 +266,19 @@ export function EvidenceDrawer({ citations = [], claims = [], highlightId = null
     }
   };
 
-  return (
-    <section className="panel">
-      <div className="panel-head">
-        <h3>{title}</h3>
-        <span className="muted-count">{citations.length} cited source{citations.length === 1 ? "" : "s"}</span>
-      </div>
+  const inner = (
+    <>
+      {embedded ? (
+        <div className="copilot-section-label">
+          <span>{title}</span>
+          <span>{citations.length} cited source{citations.length === 1 ? "" : "s"}</span>
+        </div>
+      ) : (
+        <div className="panel-head">
+          <h3>{title}</h3>
+          <span className="muted-count">{citations.length} cited source{citations.length === 1 ? "" : "s"}</span>
+        </div>
+      )}
       <div className="evidence-grid">
         {citations.map((item) => (
           <EvidenceCard
@@ -299,6 +300,12 @@ export function EvidenceDrawer({ citations = [], claims = [], highlightId = null
           onClose={() => setModalState((s) => ({ ...s, open: false }))}
         />
       )}
-    </section>
+    </>
   );
+
+  if (embedded) {
+    return <div className="copilot-section-block">{inner}</div>;
+  }
+
+  return <section className="panel">{inner}</section>;
 }

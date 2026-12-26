@@ -1,291 +1,377 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { BarChart2, ChevronDown, ChevronUp, X } from "lucide-react";
 import { getAnalytics } from "../api";
 import { formatMetricLabel, formatValue } from "../format";
+import { MultiYearLineChart } from "./Charts";
 
-const METRIC_GROUPS = [
-  {
-    group: "Income Statement",
-    metrics: ["revenue", "operating_income", "net_income"],
-  },
-  {
-    group: "Balance Sheet",
-    metrics: ["assets", "current_assets", "current_liabilities", "total_liabilities", "cash_and_equivalents"],
-  },
-  {
-    group: "Cash Flow",
-    metrics: ["operating_cash_flow"],
-  },
-  {
-    group: "Financial Ratios",
-    metrics: [
-      "revenue_growth_pct",
-      "operating_margin_pct",
-      "net_margin_pct",
-      "current_ratio",
-      "operating_cash_flow_margin_pct",
-    ],
-  },
+const RANGE_METRICS = [
+  { id: "revenue", tag: "REV" },
+  { id: "operating_income", tag: "OP INC" },
+  { id: "net_income", tag: "NET" },
+  { id: "operating_margin_pct", tag: "OPM%" },
+  { id: "operating_cash_flow", tag: "CF" },
+  { id: "current_ratio", tag: "CR" },
 ];
 
-const RESEARCH_TEMPLATES = [
+const QUICK_BRIEFS = [
   {
-    category: "Peer Comparables",
-    items: [
-      {
-        label: "FY2024 Operating & Net Margin Comparison",
-        question: "Compare operating margin and net margin across AAPL, MSFT, GOOGL, AMZN, and META in FY2024.",
-        tickers: ["AAPL", "MSFT", "GOOGL", "AMZN", "META"],
-        years: [2024],
-      },
-      {
-        label: "3-Year Cash Flow & Revenue Trajectory",
-        question: "Compare Microsoft and Apple revenue, operating cash flow, and operating cash flow margin from 2022 to 2024.",
-        tickers: ["AAPL", "MSFT"],
-        years: [2022, 2023, 2024],
-      },
-    ],
+    label: "Compare operating margin and net margin across AAPL, MSFT, GOOGL, AMZN, and META in FY2024.",
+    tickers: ["AAPL", "MSFT", "GOOGL", "AMZN", "META"],
+    years: [2024],
   },
   {
-    category: "Risk & Regulatory Intelligence",
-    items: [
-      {
-        label: "Apple Supply Chain Risk Disclosures",
-        question: "What supply chain and component sourcing risks did Apple disclose in its FY2024 Form 10-K?",
-        tickers: ["AAPL"],
-        years: [2024],
-      },
-      {
-        label: "Meta Regulatory Risk Evolution (FY22 vs FY24)",
-        question: "How did Meta's regulatory and privacy risk disclosures evolve between FY2022 and FY2024?",
-        tickers: ["META"],
-        years: [2022, 2024],
-      },
-    ],
+    label: "What supply chain and component sourcing risks did Apple disclose in its FY2024 Form 10-K?",
+    tickers: ["AAPL"],
+    years: [2024],
   },
   {
-    category: "Integrated Fundamental Analysis",
-    items: [
-      {
-        label: "Amazon Earnings & AWS Competitive Risks",
-        question: "What was Amazon's net profit after tax in 2024, and what AWS or cloud competition risks were cited?",
-        tickers: ["AMZN"],
-        years: [2024],
-      },
-      {
-        label: "Short-Term Liquidity Ratio Analysis",
-        question: "What is Apple's ratio of current assets and current liabilities in FY2024?",
-        tickers: ["AAPL"],
-        years: [2024],
-      },
-    ],
-  },
-  {
-    category: "Compliance & Scope Controls",
-    items: [
-      {
-        label: "Annual Period Boundary Check",
-        question: "What was Apple's Q2 2024 revenue?",
-        tickers: ["AAPL"],
-        years: [2024],
-      },
-      {
-        label: "Financial Metric Disambiguation",
-        question: "What was Alphabet's total profit in 2024?",
-        tickers: ["GOOGL"],
-        years: [2024],
-      },
-    ],
+    label: "How did Meta's regulatory and privacy risk disclosures evolve between FY2022 and FY2024?",
+    tickers: ["META"],
+    years: [2022, 2024],
   },
 ];
 
 export default function DashboardTab({ universe, onLaunchPrompt, onNavigate }) {
   const companies = universe?.companies || [];
-  const filingsCount = companies.reduce((acc, c) => acc + (c.years?.length || 0), 0);
+  const allTickers = useMemo(() => companies.map((c) => c.ticker), [companies]);
   const allYears = useMemo(
     () => Array.from(new Set(companies.flatMap((c) => c.years.map((y) => y.year)))).sort(),
     [companies]
   );
   const latestYear = allYears[allYears.length - 1];
 
+  const [searchText, setSearchText] = useState("");
+  const [dropdownOpen, setDropdownOpen] = useState(false);
+  const [focusTicker, setFocusTicker] = useState("");
+  const [chartMetric, setChartMetric] = useState("revenue");
+  const [watchlistTickers, setWatchlistTickers] = useState([]);
+  const [addTickerText, setAddTickerText] = useState("");
+
+  const [chartOpen, setChartOpen] = useState(true);
+  const [watchOpen, setWatchOpen] = useState(true);
+  const [metricsOpen, setMetricsOpen] = useState(true);
+  const [filingsOpen, setFilingsOpen] = useState(true);
+
   const [snapshotRows, setSnapshotRows] = useState([]);
+  const [analyticsError, setAnalyticsError] = useState("");
+  const [reloadTick, setReloadTick] = useState(0);
+
+  useEffect(() => {
+    if (allTickers.length && !focusTicker) {
+      setFocusTicker(allTickers[0]);
+      setSearchText(allTickers[0]);
+    }
+    if (allTickers.length && !watchlistTickers.length) {
+      setWatchlistTickers(allTickers.slice(0, 4));
+    }
+  }, [allTickers, focusTicker, watchlistTickers.length]);
 
   useEffect(() => {
     if (!companies.length) return;
     let cancelled = false;
+    setAnalyticsError("");
     getAnalytics(
       companies.map((c) => c.ticker),
-      ["revenue", "operating_margin_pct", "net_income"]
+      ["revenue", "operating_income", "net_income", "operating_margin_pct", "current_ratio", "operating_cash_flow"]
     )
       .then((res) => {
         if (!cancelled) setSnapshotRows(res.rows || []);
       })
-      .catch(() => {});
+      .catch((err) => {
+        if (!cancelled) setAnalyticsError(err.message || "Unable to load company summary metrics.");
+      });
     return () => {
       cancelled = true;
     };
-  }, [companies]);
+  }, [companies, reloadTick]);
 
-  const resolveScope = (item) => {
-    const availTickers = new Set(companies.map((c) => c.ticker));
-    const chosenTickers = item.tickers.filter((t) => availTickers.has(t));
-    const tickers = chosenTickers.length ? chosenTickers : companies.slice(0, 2).map((c) => c.ticker);
-    const chosenYears = item.years.filter((y) => allYears.includes(y));
-    const years = chosenYears.length ? chosenYears : allYears.slice(-1);
-    return { question: item.question, tickers, years };
+  const activeCompany = companies.find((c) => c.ticker === focusTicker) || companies[0];
+  const activeRows = snapshotRows.filter((r) => r.ticker === activeCompany?.ticker);
+
+  const filteredMatches = useMemo(() => {
+    const q = searchText.trim().toLowerCase();
+    if (!q) return companies;
+    return companies.filter(
+      (c) => c.ticker.toLowerCase().includes(q) || c.name.toLowerCase().includes(q)
+    );
+  }, [companies, searchText]);
+
+  const handleSearchSubmit = (e) => {
+    e.preventDefault();
+    setDropdownOpen(false);
+    const q = searchText.trim();
+    if (!q) return;
+    const exact = companies.find(
+      (c) => c.ticker.toLowerCase() === q.toLowerCase() || c.name.toLowerCase() === q.toLowerCase()
+    );
+    if (exact) {
+      setFocusTicker(exact.ticker);
+      return;
+    }
+    if (filteredMatches.length === 1 && q.length <= 5) {
+      setFocusTicker(filteredMatches[0].ticker);
+      setSearchText(filteredMatches[0].ticker);
+      return;
+    }
+    onLaunchPrompt({
+      question: q,
+      tickers: activeCompany ? [activeCompany.ticker] : [],
+      years: latestYear ? [latestYear] : [],
+    });
   };
 
-  const getIssuerStat = (ticker, metric) =>
+  const handleAddToWatchlist = (e) => {
+    e.preventDefault();
+    const t = addTickerText.trim().toUpperCase();
+    if (!t) return;
+    const match = companies.find((c) => c.ticker === t);
+    if (match && !watchlistTickers.includes(match.ticker)) {
+      setWatchlistTickers((prev) => [...prev, match.ticker]);
+      setAddTickerText("");
+    }
+  };
+
+  const removeFromWatchlist = (t) => {
+    setWatchlistTickers((prev) => prev.filter((x) => x !== t));
+  };
+
+  const getStat = (ticker, metric) =>
     snapshotRows.find((r) => r.ticker === ticker && r.fiscal_year === latestYear && r.metric === metric && r.status === "ok");
 
   return (
     <div className="stack-lg">
-      <section className="hero-banner">
-        <div>
-          <span className="eyebrow">Corporate Financial Intelligence</span>
-          <h2>SEC Form 10-K &amp; XBRL Research Platform</h2>
-          <p className="hero-copy">
-            Analyze audited XBRL financial statements and SEC Form 10-K disclosures with deterministic arithmetic,
-            exact filing coordinates, and source-verified citations across multi-year company cohorts.
-          </p>
+      {/* Reference Top Full-Width Search Card */}
+      <form onSubmit={handleSearchSubmit} className="ref-search-card">
+        <div className="ref-search-field">
+          <label htmlFor="dash-ticker-search" className="ref-search-label">
+            Search Ticker or Research Question (e.g., AAPL)
+          </label>
+          <input
+            id="dash-ticker-search"
+            type="text"
+            className="ref-underline-input"
+            value={searchText}
+            onFocus={() => setDropdownOpen(true)}
+            onBlur={() => setTimeout(() => setDropdownOpen(false), 160)}
+            onChange={(e) => {
+              setSearchText(e.target.value);
+              setDropdownOpen(true);
+            }}
+            placeholder="AAPL, MSFT, GOOGL, AMZN, META or ask AI..."
+          />
         </div>
-        <div className="hero-actions">
-          <button type="button" className="btn btn-primary" onClick={() => onNavigate("assistant")}>
-            Open AI Research Search
-          </button>
-          <button type="button" className="btn btn-ghost-light" onClick={() => onNavigate("analytics")}>
-            Open Financials &amp; Comps
-          </button>
-        </div>
-      </section>
+        <button type="submit" className="btn btn-primary">
+          Search
+        </button>
 
-      <section className="kpi-grid">
-        <div className="kpi-card">
-          <span className="kpi-label">Company Coverage</span>
-          <strong className="kpi-value">{companies.length} Public Companies</strong>
-          <span className="kpi-sub">{filingsCount} Form 10-K filings ({allYears.length ? `FY${allYears[0]}–FY${latestYear}` : "—"})</span>
-        </div>
-        <div className="kpi-card">
-          <span className="kpi-label">Filing Knowledge Base</span>
-          <strong className="kpi-value">{universe?.chunks_count?.toLocaleString() || "—"} Sections &amp; Passages</strong>
-          <span className="kpi-sub">{universe?.facts_count ?? "—"} audited XBRL statement line items</span>
-        </div>
-        <div className="kpi-card">
-          <span className="kpi-label">Standardized Metrics</span>
-          <strong className="kpi-value">{universe?.metrics?.length || 14} Financial Metrics</strong>
-          <span className="kpi-sub">9 GAAP statement items · 5 standardized ratios</span>
-        </div>
-        <div className="kpi-card">
-          <span className="kpi-label">Audit &amp; Provenance</span>
-          <strong className="kpi-value">100% Source-Linked</strong>
-          <span className="kpi-sub">Direct XBRL lineage &amp; exact filing coordinates</span>
-        </div>
-      </section>
-
-      <section className="panel">
-        <div className="panel-head">
-          <div>
-            <h3>Company Profiles ({latestYear ? `FY${latestYear}` : "Latest"})</h3>
-            <span className="muted-copy">Select any company to generate an executive financial and risk briefing.</span>
+        {dropdownOpen && filteredMatches.length > 0 && (
+          <div className="ref-autocomplete-menu">
+            {filteredMatches.map((c) => (
+              <button
+                key={c.ticker}
+                type="button"
+                className="ref-autocomplete-row"
+                onMouseDown={(ev) => {
+                  ev.preventDefault();
+                  setFocusTicker(c.ticker);
+                  setSearchText(c.ticker);
+                  setDropdownOpen(false);
+                }}
+              >
+                <span>
+                  <span className="ref-autocomplete-ticker">{c.ticker}</span>
+                  <span>{c.name}</span>
+                </span>
+                <span className="muted-copy">SEC 10-K</span>
+              </button>
+            ))}
           </div>
-          <span className="muted-count">{companies.length} companies covered</span>
-        </div>
-        <div className="issuer-grid">
-          {companies.map((c) => {
-            const sortedYears = [...(c.years || [])].sort((a, b) => a.year - b.year);
-            const rev = getIssuerStat(c.ticker, "revenue");
-            const opm = getIssuerStat(c.ticker, "operating_margin_pct");
-            const net = getIssuerStat(c.ticker, "net_income");
-            return (
-              <div key={c.ticker} className="issuer-card">
-                <div className="issuer-head">
-                  <div>
-                    <span className="pill pill-dark">{c.ticker}</span>
-                    <h4>{c.name}</h4>
-                  </div>
-                  <span className="issuer-years">{sortedYears.map((y) => `FY${y.year}`).join(" · ")}</span>
-                </div>
-                <div className="issuer-stats">
-                  <div>
-                    <span>Revenue</span>
-                    <strong className="mono">{rev ? formatValue(rev.value, rev.unit) : "—"}</strong>
-                  </div>
-                  <div>
-                    <span>Op. Margin</span>
-                    <strong className="mono">{opm ? formatValue(opm.value, opm.unit) : "—"}</strong>
-                  </div>
-                  <div>
-                    <span>Net Income</span>
-                    <strong className="mono">{net ? formatValue(net.value, net.unit) : "—"}</strong>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  className="issuer-cta"
-                  onClick={() =>
-                    onLaunchPrompt({
-                      question: `Report ${c.name} (${c.ticker}) revenue, operating margin, and net income for FY${latestYear}, and summarize key risk factors disclosed in Item 1A.`,
-                      tickers: [c.ticker],
-                      years: [latestYear].filter(Boolean),
-                    })
-                  }
-                >
-                  View Company Brief →
-                </button>
-              </div>
-            );
-          })}
-        </div>
-      </section>
+        )}
+      </form>
 
-      <div className="two-col">
+      {analyticsError && (
+        <div className="alert alert-warning" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <span><strong>Company metrics unavailable:</strong> {analyticsError}</span>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => setReloadTick((t) => t + 1)}>
+            Retry
+          </button>
+        </div>
+      )}
+
+      {/* Reference 2-Column Split: Financial Trend History + Watchlist */}
+      <div className="dash-split-grid">
         <section className="panel">
           <div className="panel-head">
-            <h3>Research Templates</h3>
-            <span className="muted-count">Runs in AI Research Search</span>
+            <h3>
+              {activeCompany ? `${activeCompany.ticker} ${formatMetricLabel(chartMetric)} History` : "Financial History"}
+            </h3>
+            <button type="button" className="panel-collapse-btn" onClick={() => setChartOpen((o) => !o)} aria-label="Toggle chart">
+              {chartOpen ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+            </button>
           </div>
-          <div className="scenario-grid">
-            {RESEARCH_TEMPLATES.map((group) => (
-              <div key={group.category} className="scenario-group">
-                <h4>{group.category}</h4>
-                <div className="scenario-list">
-                  {group.items.map((item) => (
+
+          {chartOpen && (
+            <>
+              <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: "10px" }}>
+                <div className="range-pill-bar">
+                  {RANGE_METRICS.map((m) => (
                     <button
-                      key={item.label}
+                      key={m.id}
                       type="button"
-                      className="scenario-btn"
-                      onClick={() => onLaunchPrompt(resolveScope(item))}
+                      className={`range-pill ${chartMetric === m.id ? "range-pill-active" : ""}`}
+                      onClick={() => setChartMetric(m.id)}
                     >
-                      <span className="scenario-label">{item.label}</span>
-                      <span className="scenario-q">{item.question}</span>
+                      {m.tag}
                     </button>
                   ))}
                 </div>
               </div>
-            ))}
-          </div>
+
+              <MultiYearLineChart
+                rows={activeRows}
+                tickers={activeCompany ? [activeCompany.ticker] : []}
+                years={allYears}
+                metric={chartMetric}
+                showArea
+                lineColor="#14d97e"
+              />
+            </>
+          )}
         </section>
 
         <section className="panel">
           <div className="panel-head">
-            <h3>Supported Financial Metrics</h3>
-            <span className="muted-count">Standardized GAAP &amp; ratio definitions</span>
+            <h3>Watchlist</h3>
+            <button type="button" className="panel-collapse-btn" onClick={() => setWatchOpen((o) => !o)} aria-label="Toggle watchlist">
+              {watchOpen ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+            </button>
           </div>
-          <div className="taxonomy-groups">
-            {METRIC_GROUPS.map((g) => (
-              <div key={g.group} className="taxonomy-group">
-                <h4>{g.group}</h4>
-                <div className="taxonomy-pills">
-                  {g.metrics.map((m) => (
-                    <span key={m} className="taxonomy-chip">
-                      {formatMetricLabel(m)}
-                    </span>
-                  ))}
+
+          {watchOpen && (
+            <>
+              <form onSubmit={handleAddToWatchlist} style={{ display: "flex", gap: "10px", alignItems: "flex-end" }}>
+                <div style={{ flex: 1 }}>
+                  <input
+                    type="text"
+                    className="ref-underline-input"
+                    placeholder="Add Ticker (e.g. META)"
+                    value={addTickerText}
+                    onChange={(e) => setAddTickerText(e.target.value)}
+                    list="covered-tickers-list"
+                  />
+                  <datalist id="covered-tickers-list">
+                    {allTickers.map((t) => (
+                      <option key={t} value={t} />
+                    ))}
+                  </datalist>
                 </div>
+                <button type="submit" className="btn btn-primary btn-sm">Add</button>
+              </form>
+
+              <div className="ref-watchlist-list">
+                {watchlistTickers.map((t) => (
+                  <div
+                    key={t}
+                    className={`ref-watchlist-row ${focusTicker === t ? "ref-watchlist-row-active" : ""}`}
+                  >
+                    <span style={{ cursor: "pointer" }} onClick={() => { setFocusTicker(t); setSearchText(t); }}>
+                      {t}
+                    </span>
+                    <div className="ref-watchlist-actions">
+                      <button
+                        type="button"
+                        className="ref-mini-chart-btn"
+                        title={`View ${t} chart`}
+                        onClick={() => { setFocusTicker(t); setSearchText(t); }}
+                      >
+                        <BarChart2 size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        className="ref-remove-btn"
+                        title={`Remove ${t}`}
+                        onClick={() => removeFromWatchlist(t)}
+                      >
+                        <X size={14} />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <button
+                type="button"
+                className="btn btn-primary"
+                style={{ width: "100%" }}
+                onClick={() => onNavigate("analytics")}
+              >
+                Compare Watchlist
+              </button>
+            </>
+          )}
+        </section>
+      </div>
+
+      {/* Reference Band 3: Key Metrics 5-Tile Row (100% Real SEC XBRL Facts) */}
+      <section className="panel">
+        <div className="panel-head">
+          <h3>Key Metrics (FY{latestYear || "Latest"})</h3>
+          <button type="button" className="panel-collapse-btn" onClick={() => setMetricsOpen((o) => !o)} aria-label="Toggle key metrics">
+            {metricsOpen ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+          </button>
+        </div>
+
+        {metricsOpen && activeCompany && (
+          <div className="key-metrics-5">
+            {[
+              { label: "Revenue", metric: "revenue" },
+              { label: "Operating Income", metric: "operating_income" },
+              { label: "Net Income", metric: "net_income" },
+              { label: "Operating Margin", metric: "operating_margin_pct" },
+              { label: "Current Ratio", metric: "current_ratio" },
+            ].map((item) => {
+              const s = getStat(activeCompany.ticker, item.metric);
+              return (
+                <div key={item.metric} className="key-metric-tile">
+                  <span>{item.label}</span>
+                  <strong>{s ? formatValue(s.value, s.unit) : "N/A"}</strong>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* Reference Band 4: Research Prompts & Corpus Filings Feed */}
+      <section className="panel">
+        <div className="panel-head">
+          <h3>Quick Research Briefs ({universe?.snapshot || "SEC 10-K"})</h3>
+          <button type="button" className="panel-collapse-btn" onClick={() => setFilingsOpen((o) => !o)} aria-label="Toggle briefs">
+            {filingsOpen ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+          </button>
+        </div>
+
+        {filingsOpen && (
+          <div className="stack-md">
+            {QUICK_BRIEFS.map((b, idx) => (
+              <div
+                key={idx}
+                className="ref-watchlist-row"
+                style={{ cursor: "pointer", padding: "12px 14px" }}
+                onClick={() => onLaunchPrompt({ question: b.label, tickers: b.tickers, years: b.years })}
+              >
+                <div style={{ display: "flex", flexDirection: "column", gap: "3px" }}>
+                  <span style={{ color: "var(--accent)", fontSize: "11px" }}>
+                    {b.tickers.join(", ")} · {b.years.map((y) => `FY${y}`).join(", ")}
+                  </span>
+                  <span style={{ fontWeight: 500 }}>{b.label}</span>
+                </div>
+                <span className="text-btn">Ask AI →</span>
               </div>
             ))}
           </div>
-        </section>
-      </div>
+        )}
+      </section>
     </div>
   );
 }
