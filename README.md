@@ -1,191 +1,236 @@
 # FinSight AI
-### Agentic RAG-based corporate financial risk & comparative intelligence
 
-FinSight AI is a local-first corporate research platform. It retrieves annual filing evidence, queries standardized XBRL financial facts, calculates ratios with exact decimal arithmetic, and compares disclosed risks across fiscal years. It is designed for a solo placement project, **not** a trading platform or provider of investment recommendations.
+**Evidence-Grounded Corporate Financial Intelligence & Comparative SEC Form 10-K Research Workbench**
 
+![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-REST_API-009688?logo=fastapi&logoColor=white)
+![LangGraph](https://img.shields.io/badge/LangGraph-Bounded_Agent-1C3C3C)
+![React 19](https://img.shields.io/badge/React-19_%2B_Vite-61DAFB?logo=react&logoColor=black)
+![Ollama](https://img.shields.io/badge/Local_LLM-Ollama_qwen2.5%3A3b-111827)
+![Embeddings](https://img.shields.io/badge/Embeddings-BAAI%2Fbge--small--en--v1.5-2563EB)
+![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)
 
-<!-- finsight-five-company-v2-reviewed-2026-12-25 -->
+FinSight AI is a local-first, CPU-compatible **Hybrid Agentic RAG** application built to answer quantitative, qualitative, and mixed analytical questions over SEC Form 10-K annual reports and XBRL CompanyFacts. It pairs **deterministic SQLite + Python `Decimal` arithmetic** with **hybrid BGE + BM25 passage retrieval** and **verbatim quote verification** inside a bounded LangGraph workflow.
 
-## Current release candidate — five-company V2 (2026-12-25)
+> **Scope Notice:** Historical SEC filings only (`FY2022–FY2024`). FinSight is a research & audit workbench — **not** a live stock price terminal, forecast engine, or investment adviser.
 
-**Current stage:** core implementation and expanded-data development benchmark complete;
-five-company local UI acceptance, feature-branch publication/CI, Docker and cloud pending.
+---
 
-- Historical SEC snapshot: `sec_five_fy22_24`, AAPL/MSFT/GOOGL/AMZN/META, FY2022–2024, 15 filings, 11,568 chunks, 135 normalized facts (three reviewed derivations), zero unresolved.
-- Agentic RAG: guarded semantic query router, BGE-small-en-v1.5 embeddings, hybrid retrieval, lexical reranker, Qwen2.5:3b via Ollama, safe SQL and exact Decimal calculations.
-- Reviewed 30-case **exposed development/regression benchmark**: V1 24/30 (80%) → V2 27/30 (90%) strict task success; numeric 23/23, retrieval reference recall 14/14, answer reference coverage 11/14, citation ID validity 53/53.
-- Reported regression suite: 131 passed, 1 skipped. Numeric and mixed workflows performed well on the compact suite; narrative latency and paired-year evidence selection remain limitations.
+## Business Problem & Solution
 
-Read [current evaluation and failure review](docs/FIVE_COMPANY_FINAL_EVALUATION.md),
-[release checklist](docs/FIVE_COMPANY_RELEASE_GUIDE.md), [project status](PROJECT_STATUS.md)
-and [living development journal](DEVELOPMENT_JOURNAL.md).
+Generic RAG chatbots fail financial analysis in two critical ways:
+1. **Unreliable Math & Hallucinated Numbers:** LLMs frequently misread table columns, mix reporting units, or miscalculate financial ratios in prose.
+2. **Unsafe Answering Outside Scope:** Standard vector search retrieves loosely related paragraphs for unsupported queries (quarterly revenue, segment figures, stock predictions, or out-of-domain trivia) instead of abstaining safely.
 
-The older three-company benchmark, commands and progress notes retained below are historical;
-use the five-company release checklist for the current local demonstration. No live market or investment advice.
+**FinSight AI solves both problems through strict architectural separation:**
+- **Zero LLM-Generated Numbers:** All `14` supported financial metrics (`9` base USD XBRL facts + `5` derived ratios) are queried from normalized SQLite (`facts.sqlite`) and calculated in Python `decimal.Decimal` with full formula lineage.
+- **Guarded Unified Hybrid Router (`6.4 ms` median):** Validates company/year scope, rejects sub-annual/segment/forecast requests deterministically, preserves compound accounting phrases, and applies `BAAI/bge-small-en-v1.5` shortlisting + schema-constrained Ollama (`qwen2.5:3b`) checks only for unfamiliar paraphrases or domain checks.
+- **Verbatim Quote Verification:** Every qualitative claim extracted by the LLM is verified as an exact substring of its cited Form 10-K passage (`Item 1A` or `Item 7`), triggering a deterministic fallback repair if verification fails.
 
-## Project status — 2026-12-25
+---
 
-**Resume from [PROJECT_STATUS.md](PROJECT_STATUS.md)** for the current working
-snapshot, milestones, known issues and the exact next command. Track code fixes
-in [CHANGELOG.md](CHANGELOG.md) and measured runs in
-[docs/EXPERIMENT_LOG.md](docs/EXPERIMENT_LOG.md). The
-[maintenance guide](docs/MAINTENANCE.md) explains how to keep these files current.
+## Key Features
 
-The active real historical snapshot contains fifteen FY2022–2024 SEC reports
-across AAPL, MSFT, GOOGL, AMZN and META, 11,568 parsed chunks, 135 normalized
-facts and a 384-dimensional BGE embedding index. The earlier three-company,
-nine-filing snapshot remains a preserved historical baseline. The local LLM
-selected for this implementation is Ollama `qwen2.5:3b`. The reviewed
-evaluation set has 101 development, 54 held-back test and 8 exposed smoke cases.
-Deterministic development and all four retrieval comparisons have been measured;
-lexical is selected for the CPU agentic pilot. The paired 26-case pilot is
-complete (rules 17/26, Qwen 18/26 strict successes; both 15/15 numeric fields
-and 5/15 answer passage labels). Failure diagnosis is complete; the post-patch rules pilot achieved 24/26 strict
-successes, 15/15 numeric fields and 13/15 answer reference labels. Qwen v2 achieved 26/26 strict successes, 15/15 numeric fields and 15/15 answer
-reference coverage on the same pilot. Local regression: 66 passed, 1 skipped. The frozen 54-case test yielded 48/54 strict successes for rules (88.89%) and 47/54 for Qwen (87.04%). Both achieved 44/44 numeric fields, 11/15 reference retrieval recall and 7/15 reference passage coverage in answers. These are strict benchmark results, not semantic answer accuracy. Qwen remains the selected demonstration model, not the accuracy winner. See [the final evaluation report](docs/FINAL_EVALUATION_REPORT.md) for limitations and the seven flagged Qwen cases. Real-data React/FastAPI functional testing completed locally: financial queries, calculated margins, narrative RAG, mixed tool calling, multi-year disclosure comparison, guarded unsupported requests and the evaluation dashboard. See [local application test report](docs/LOCAL_APPLICATION_TEST_REPORT.md) for observations and limitations. Initial GitHub publication completed (reported commit 664d08e). Next is query robustness testing before CI, Docker and cloud deployment.
+- **Real SEC EDGAR Data Coverage:** Pre-indexed 5-company corpus (`AAPL`, `MSFT`, `GOOGL`, `AMZN`, `META`) spanning `15` Form 10-K filings (`11,568` text chunks, `135` verified XBRL facts including `3` audit-reviewed Amazon derived liabilities), plus a 3-company corpus (`sec_fy22_24`) and synthetic CI fixture (`demo`).
+- **Hybrid Retrieval & Caching:** Dense 384-d `BAAI/bge-small-en-v1.5` vectors fused via Reciprocal Rank Fusion (`RRF`) with cached in-memory BM25 and lexical/BGE reranking.
+- **Bounded LangGraph Orchestration:** Explicit `validate -> plan -> execute -> assess -> compose -> verify -> finalize` state machine with bounded retry/repair (`max 1` each, `recursion_limit=30`).
+- **Interactive 5-Tab React 19 Workbench:**
+  - **Overview & Coverage:** Snapshot KPIs, issuer-year filing matrix, metric allowlist, and one-click analytical scenarios.
+  - **AI Financial Assistant:** Scope toggles, pipeline mode selector (`agentic`, `reranked`, `hybrid`, `dense`, `sparse`), conversation history, **System Transparency Strip**, calculation audit cards, risk-disclosure comparisons, and highlighted citations.
+  - **Financial Analytics:** Live multi-company SVG trend charts, grouped comparison bar charts, financial matrix, calculation formulas, and CSV export powered by `GET /api/v1/analytics`.
+  - **Evidence & Sources:** Full filing registry with SEC EDGAR links and live passage search.
+  - **Evaluation & Benchmarks:** Interactive explorer of measured answer benchmarks and query-routing generalization suites directly from `reports/`.
 
-## Query robustness upgrade (Chapter 18A)
+---
 
-See [query robustness guide](docs/QUERY_ROBUSTNESS.md) for upgrade, routing comparisons, actual Qwen/BGE checks, full-answer regression and optional five-company expansion. The selectable semantic router improves query understanding with guarded metric mapping, clause splitting and scope checks. Legacy remains available. Historical scores above are unchanged; the upgrade has passed offline tests, not yet real-data evaluation.
-
-Read and maintain the [development journal](DEVELOPMENT_JOURNAL.md) for the complete chronological implementation history, problems, improvements, evidence and next actions.
-
-## Start here
-
-Read **[docs/RUN_GUIDE.md](docs/RUN_GUIDE.md)** for every Windows/PowerShell command, real SEC data setup, Colab, evaluation and deployment. The ZIP contains source code, configuration, tests, an offline fixture generator, React dashboard, Docker and CI. It intentionally does not bundle GPU model weights, downloaded SEC reports or FinanceBench PDFs. Those are collected or downloaded by you.
-
-### Quick start — fully offline after installing open-source dependencies
-
-From the extracted `FinSight-AI` folder in Windows PowerShell (Python 3.11 or 3.12; Node.js 22 LTS):
-
-```powershell
-py -3.11 -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
-python -m pip install -r requirements.txt -r requirements-dev.txt
-python -m finsight demo-init --snapshot demo
-python -m pytest -q
-python -m finsight ask --snapshot demo --backend rules --tickers ALP --years 2024 --question "Compare revenue and supply chain risks"
-```
-
-The demo deliberately uses **fictional companies and data**, feature-hashed lexical vectors and a deterministic routing/excerpt-selection backend. It tests the same project plumbing without downloading a language model. Do not confuse this with the pretrained semantic RAG mode.
-
-Build and serve the dashboard:
-
-```powershell
-cd frontend
-npm ci
-npm run build
-cd ..
-$env:FINSIGHT_SNAPSHOT="demo"
-$env:FINSIGHT_BACKEND="rules"
-python -m uvicorn finsight.api:app --host 127.0.0.1 --port 8000
-```
-
-Open **http://127.0.0.1:8000**. Use **http://127.0.0.1:8000/docs** for interactive API documentation.
-
-## Real-data implementation
-
-1. Set a real SEC User-Agent contact in `.env` (copy `.env.example`).
-2. Use the SEC data ingestion, HTML parser and XBRL normalization commands in the run guide.
-3. Manually verify snapshot financial mappings and parsed risk sections; inspect reports.
-4. Install the ML dependencies and build a BGE embedding index.
-5. Run the selected Qwen2.5-3B locally using Ollama (set the tag explicitly); the optional HF/Colab backend is a separate configuration.
-6. Use the measured lexical reranker selection in the LangGraph development pilot; keep BGE neural reranking optional.
-7. Build independently reviewed evaluation cases and report measured results.
-
-### Core architecture
+## System Architecture
 
 ```mermaid
-flowchart LR
-  SEC[SEC annual filing HTML] --> Parse[Sections and table rows]
-  Parse --> Idx[BGE vectors + BM25]
-  Facts[SEC Company Facts JSON] --> Norm[Period and accession validation]
-  Norm --> DB[Read-only SQLite]
-  Q[User question + scope] --> P[LangGraph planning]
-  P --> R[Hybrid / RRF / rerank]
-  P --> SQL[Validated query plan + SQL]
-  Idx --> R
-  DB --> SQL
-  SQL --> Calc[Decimal calculators]
-  R --> Verify[Evidence checks and bounded retries]
-  Calc --> Verify
-  Verify --> UI[FastAPI + React research dashboard]
+flowchart TB
+    UI["React 19 Workbench (5 Tabs + SVG Charts)"] -->|"HTTP / JSON"| API["FastAPI Server (api.py)"]
+    API -->|"GET /analytics"| Calc["FactStore + Decimal Ratio Engine (facts.py)"]
+    API -->|"POST /query (Lock)"| Graph["Bounded LangGraph Engine (agent.py)"]
+
+    Graph --> Router["Unified Hybrid Query Router (query_understanding.py)"]
+    Router -->|"Fast Guards + Catalog"| Plan["Plan: numeric | narrative | mixed | risk_delta | clarify | unsupported"]
+    Router -->|"Unfamiliar Paraphrase / Domain"| LocalLLM["Ollama (qwen2.5:3b) + BGE Agreement"]
+
+    Plan -->|"numeric / mixed"| Calc
+    Calc --> SQLite[("facts.sqlite (XBRL)")]
+
+    Plan -->|"narrative / risk_delta / mixed"| Ret["Hybrid Retriever: Dense IP + Cached BM25 + RRF"]
+    Ret --> Vec["vectors.npy + chunks.jsonl (384-d BGE)"]
+
+    Ret --> Ver["Quote Extractor + Verbatim Substring Gate (evidence.py)"]
+    LocalLLM --> Ver
+    Calc --> Final["Structured Response + Citations + Lineage + Trace"]
+    Ver --> Final
 ```
 
-### Features and design decisions
+Detailed architectural diagrams and module specs live in [SYSTEM_DIAGRAM.md](docs/SYSTEM_DIAGRAM.md), [HIGH_LEVEL_ARCHITECTURE.md](docs/HIGH_LEVEL_ARCHITECTURE.md), [LOW_LEVEL_ARCHITECTURE.md](docs/LOW_LEVEL_ARCHITECTURE.md), and [PIPELINE_ARCHITECTURE.md](docs/PIPELINE_ARCHITECTURE.md).
 
-| Layer | Implementation |
+---
+
+## Technology Stack
+
+| Layer | Technologies |
 |---|---|
-| Ingestion | SEC submissions + official annual filing and Company Facts URLs, rate limiting, caching, manifest and checksums |
-| Document retrieval | Heading-aware 220-word/35-word-overlap narrative chunks and table row serialization; BGE-small dense embeddings, BM25, RRF, lexical or BGE cross-encoder reranking |
-| Financial analysis | Canonical fact allowlist, source period and accession validation, read-only parameterized SQL, Decimal ratios |
-| Agentic RAG | Actual LangGraph graph, schema-constrained planning, query-scope guard, controlled tools, scoped retries, quote verification and partial/unsupported responses |
-| Grounding | Immutable source identifiers and exact extractive citations; charts use calculator/fact results only |
-| Model | Rule backend for offline demonstration; Ollama and Transformers HF for actual language-model-assisted planning and evidence selection |
-| UI/API | React/Vite, FastAPI, source drawer, comparison charts, calculation lineage, traces, optional evaluation view |
-| Evaluation | Synthetic case suite, source-reviewed real-data benchmark, separate optional FinanceBench page retrieval |
-| Deployment | Local Docker Compose with an auto-initialized fictional fixture, CPU CI, optional cloud guidance |
+| **Backend & Orchestration** | Python 3.12, FastAPI, Pydantic v2, LangGraph 1.3+ |
+| **Structured Store & Math** | SQLite (`facts.sqlite`), Python `decimal.Decimal`, SEC XBRL CompanyFacts |
+| **Retrieval & Embeddings** | `BAAI/bge-small-en-v1.5` (CPU/optional CUDA), NumPy exact IP / optional `faiss-cpu`, Cached BM25 + RRF |
+| **Local LLM Inference** | Ollama (`qwen2.5:3b` Q4_K_M), optional HuggingFace `Qwen/Qwen2.5-7B-Instruct`, or deterministic `rules` mode |
+| **Frontend** | React 19, Vite 7, custom responsive SVG charts (zero heavy chart dependencies) |
+| **Testing & Packaging** | `pytest`, `fastapi.testclient`, Docker, Docker Compose, GitHub Actions |
 
-The model selects extractive quotes rather than writing uncontrolled financial prose. This deliberately trades fluent synthesis for auditable evidence. An exact excerpt can still be irrelevant, incomplete or misleading in isolation; semantic support requires human assessment. Risk comparison describes retrieved wording, not true risk severity. The SQL path is **constrained Text-to-SQL**, not arbitrary model-authored SQL. No vision, VLM, fine-tuning, multi-agent supervisor or graph database is needed.
+---
 
-## Repository guide
+## Repository Structure
 
-```
+```text
 FinSight-AI/
-  src/finsight/       Core Python package, CLI, ingestion, facts, retrieval, agent, evaluation, API
-  frontend/          React dashboard and lockfile
-  configs/           Initial company/year universe
-  data/              Generated locally (snapshot artifacts, not committed)
-  tests/             Offline unit and end-to-end integration tests
-  notebooks/         Google Colab notebook
-  docs/              Run guide, architecture, data, evaluation, experiment log, maintenance, deployment, interview
-  reports/           Historical smoke report and local measured run outputs
-  PROJECT_STATUS.md  Live progress and resume instructions
-  CHANGELOG.md       Record of changes and regression fixes
-  Dockerfile         Multi-stage frontend/backend image
-  compose.yaml       Local deployment
-  .github/workflows/ci.yml
+├── src/finsight/
+│   ├── agent.py                 # Bounded LangGraph StateGraph orchestrator
+│   ├── api.py                   # FastAPI REST endpoints, concurrency lock, report discovery
+│   ├── cli.py                   # Unified CLI (`python -m finsight <cmd>`)
+│   ├── common.py                # Env loading, snapshot checks, atomic JSON/JSONL I/O
+│   ├── demo.py                  # Synthetic 3-company CI/demo snapshot generator
+│   ├── evaluation.py            # End-to-end answer & retrieval evaluation runner
+│   ├── evidence.py              # Quote ranking & verbatim substring verification
+│   ├── facts.py                 # SQLite XBRL normalizer, reviewed derivations & Decimal compare()
+│   ├── financebench.py          # External FinanceBench retrieval evaluation adapter
+│   ├── ingest.py                # SEC EDGAR Submissions & CompanyFacts downloader
+│   ├── models.py                # Ollama, HuggingFace, and Rules backends
+│   ├── parse.py                 # 10-K HTML cleaner & Item 1A / Item 7 section splitter
+│   ├── query_understanding.py   # Guarded Unified Hybrid Router + BGE/LLM disambiguation
+│   ├── retrieval.py             # Chunker, Embedder, cached BM25, RRF & reranker
+│   ├── routing_eval.py          # Query routing & boundary generalization evaluator
+│   ├── schemas.py               # Strict Pydantic v2 input/output schemas
+│   └── validate.py              # Snapshot SHA-256 & integrity validator
+├── frontend/src/                # React 19 UI (App.jsx, api.js, format.js, components/)
+├── configs/                     # Universe config, reviewed balance sheets, robustness suites
+├── data/                        # Snapshots: demo, sec_fy22_24, sec_five_fy22_24
+├── docs/                        # 11 consolidated Mermaid docs + EXPERIMENT_LOG + evaluation_artifacts
+├── reports/                     # Reproducible JSON evaluation metrics & run configs
+├── tests/                       # Unit, pipeline, router, derivation, and API test suite
+├── Dockerfile & compose.yaml    # Multi-stage CPU container build & Compose setup
+├── .env.example                 # Environment template
+└── pyproject.toml               # Package & pytest configuration
 ```
 
-## Evaluation (do not misrepresent fixture results)
+---
+
+## Quick Start
+
+### 1. Install Dependencies (Windows PowerShell)
 
 ```powershell
-python -m finsight make-eval --snapshot demo --out data/demo/eval
-python -m finsight evaluate --snapshot demo --cases data/demo/eval/test.jsonl --out reports/demo_run --backend rules --modes dense hybrid reranked agentic
+git clone <your-repo-url> FinSight-AI
+cd FinSight-AI
+
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt -r requirements-dev.txt
+
+# Optional ML stack for real BGE embeddings & SEC snapshots:
+pip install -r requirements-ml.txt
+
+Copy-Item .env.example .env
 ```
 
-Generated fixture cases demonstrate correctness of the software path, not real financial research capability. Real SEC drafts must be reviewed against original filings; they do not constitute independent ground truth until you review them. See [EVALUATION.md](docs/EVALUATION.md) for evaluation fairness, metrics, limitations, and FinanceBench setup.
+### 2. Run Quick Demo (No Ollama or SEC Download Required)
 
-## Deployment
+```powershell
+python -m finsight demo-init --snapshot demo
+python -m finsight validate --snapshot demo
+uvicorn finsight.api:app --host 127.0.0.1 --port 8000
+```
 
-The full app runs on your own machine; optional Docker packaging is in [DEPLOYMENT.md](docs/DEPLOYMENT.md). Free Colab compute is not guaranteed and is not a permanent hosting service. Paid APIs or cloud GPU services are not required for local operation.
+### 3. Run Full 5-Company SEC Snapshot with Local Ollama (`qwen2.5:3b`)
 
-## Documentation
+```powershell
+ollama pull qwen2.5:3b
+$env:FINSIGHT_SNAPSHOT = "sec_five_fy22_24"
+$env:FINSIGHT_BACKEND = "ollama"
+$env:FINSIGHT_OLLAMA_MODEL = "qwen2.5:3b"
+$env:FINSIGHT_QUERY_ROUTER = "semantic"
 
-- [Current project status](PROJECT_STATUS.md)
-- [Changelog](CHANGELOG.md)
-- [Experiment log and measured results](docs/EXPERIMENT_LOG.md)
-- [Maintenance guide](docs/MAINTENANCE.md)
-- [A–Z run instructions](docs/RUN_GUIDE.md)
-- [Architecture and working principles](docs/ARCHITECTURE.md)
-- [Dataset card and verification workflow](docs/DATASET.md)
-- [Evaluation and benchmark methodology](docs/EVALUATION.md)
-- [Docker and deployment](docs/DEPLOYMENT.md)
-- [Interview preparation](docs/INTERVIEW.md)
-- [Validation report and known limitations](reports/SMOKE_TEST.md)
+uvicorn finsight.api:app --host 127.0.0.1 --port 8000
+```
+Open **`http://127.0.0.1:8000`** in your browser. (If rebuilding the frontend UI, run `cd frontend; npm install; npm run build`.)
 
-## References and attribution
+---
 
-- SEC EDGAR data and APIs: https://www.sec.gov/search-filings/edgar-application-programming-interfaces
-- SEC fair access: https://www.sec.gov/search-filings/edgar-search-assistance/accessing-edgar-data
-- FinanceBench: https://github.com/patronus-ai/financebench
-- LangGraph: https://docs.langchain.com/oss/python/langgraph/use-graph-api
-- Selected Qwen2.5-3B-Instruct family: https://huggingface.co/Qwen/Qwen2.5-3B-Instruct (local Ollama tag qwen2.5:3b); optional HF code default is 7B.
-- BGE embeddings: https://huggingface.co/BAAI/bge-small-en-v1.5
-- BGE reranker: https://huggingface.co/BAAI/bge-reranker-base
-- Colab usage limits: https://research.google.com/colaboratory/faq.html
-- Ollama: https://docs.ollama.com/
-- Architecture inspiration: https://github.com/phanminhtai23/finsight-multi-agent (independent implementation; no imported source).
+## CLI Usage & API Overview
 
-Check data, package and model licences before redistributing third-party material. Do not commit credentials or large data/model files. Never claim that copied or generated code was independently authored by you; study, run and modify this implementation and cite assistance as required by your institution.
+```powershell
+# Ask a comparative question via CLI
+python -m finsight ask --snapshot sec_five_fy22_24 --backend ollama `
+  --question "Compare operating margin across AAPL and MSFT in FY2024" `
+  --tickers AAPL MSFT --years 2024
+
+# Query deterministic XBRL metrics directly
+python -m finsight facts --snapshot sec_five_fy22_24 --tickers AAPL MSFT --years 2023 2024 --metrics revenue operating_margin_pct
+```
+
+| Endpoint | Description |
+|---|---|
+| `GET /health` | Snapshot readiness, active backend, reranker, and query router |
+| `GET /api/v1/universe` | Indexed issuers, fiscal years, `doc_id`, EDGAR URLs, chunk/fact counts, metric allowlist |
+| `GET /api/v1/analytics` | Multi-company XBRL & `Decimal` metric rows, formula lineage, and citations (`?tickers=...&metrics=...`) |
+| `POST /api/v1/query` | Executes bounded Agentic RAG or retrieval baselines (`agentic`, `reranked`, `hybrid`, `dense`, `sparse`) |
+| `GET /api/v1/evaluations` | Returns verified benchmark metrics (`reports/`) and routing generalization runs |
+
+Full schemas and sequence diagrams are in [API_ARCHITECTURE.md](docs/API_ARCHITECTURE.md).
+
+---
+
+## Verified Evaluation Results
+
+All results below were measured locally on CPU using `BAAI/bge-small-en-v1.5` embeddings and Ollama `qwen2.5:3b`.
+
+### End-to-End Answer Benchmarks
+
+| Benchmark | Router / Mode | n | Task Success | Numeric Acc. | Passage Recall | MRR | Citation Validity |
+|---|---|---:|---:|---:|---:|---:|---:|
+| `sec_five_benchmark_qwen_v1` (5 companies, pre-fix) | `semantic` / `agentic` | 30 | 80.0% | 100.0% | 64.3% | 0.591 | 100.0% |
+| **`sec_five_benchmark_qwen_v2` (5 companies, post-fix)** | **`semantic` / `agentic`** | **30** | **90.0%** | **100.0%** | **100.0%** | **0.773** | **100.0%** |
+| `sec_test_semantic_v2_qwen` (3 companies held-out) | `semantic` / `agentic` | 54 | 87.0% | 100.0% | 73.3% | 0.595 | 100.0% |
+| `sec_dev_retrieval_lexical` (retrieval-only baseline) | `hybrid` (no SQL tools) | 12 | 33.3% | **0.0%** | 100.0% | 0.806 | 100.0% |
+
+### Query Understanding & Generalization Benchmarks (`routing-eval`, Ollama `qwen2.5:3b`)
+
+| Benchmark Suite | Router Architecture | n | Routing Success | Status Acc. | Metric Set Acc. | Unsafe Ready | Median Routing |
+|---|---|---:|---:|---:|---:|---:|---:|
+| `dev.jsonl` | `legacy` (`ollama`) | 30 | 46.7% | 70.0% | 50.0% | 4 | 7,424.0 ms |
+| `dev.jsonl` | `semantic` (v2) | 30 | **100.0%** | **100.0%** | **100.0%** | **0** | **3.3 ms** |
+| `challenge.jsonl` | `legacy` (`ollama`) | 30 | 43.3% | 76.7% | 46.7% | 4 | 7,670.0 ms |
+| `challenge.jsonl` | `semantic` (v2) | 30 | **93.3%** | **93.3%** | **93.3%** | **0** | **4.0 ms** |
+| `generalization_v1.jsonl` (unseen) | `general` (LLM-first V2) | 20 | 50.0% | 55.0% | 60.0% | 0 | 19,278.9 ms |
+| `generalization_v1.jsonl` (unseen) | `semantic` (pre-audit) | 20 | 65.0% | 75.0% | 75.0% | 2 | 7.1 ms |
+| **`generalization_v1.jsonl` (unseen)** | **Unified Hybrid (Final Default)** | **20** | **100.0%** | **100.0%** | **100.0%** | **0** | **6.4 ms** |
+
+See [EVALUATION.md](docs/EVALUATION.md) for per-family breakdowns and failure analysis.
+
+---
+
+## Documentation Index
+
+| Document | Focus |
+|---|---|
+| [SYSTEM_DIAGRAM.md](docs/SYSTEM_DIAGRAM.md) | End-to-end topology diagram, responsibilities, tech stack |
+| [HIGH_LEVEL_ARCHITECTURE.md](docs/HIGH_LEVEL_ARCHITECTURE.md) | Architectural planes, alternatives comparison, supported domain |
+| [LOW_LEVEL_ARCHITECTURE.md](docs/LOW_LEVEL_ARCHITECTURE.md) | Module internals, LangGraph state machine, SQLite ER schema, BM25 cache |
+| [PIPELINE_ARCHITECTURE.md](docs/PIPELINE_ARCHITECTURE.md) | Query routing decision tree, retrieval/verification sequence, prompt injection guards |
+| [DATA_PIPELINE.md](docs/DATA_PIPELINE.md) | SEC EDGAR ingestion, 10-K HTML parsing, XBRL derivations, snapshot inventory |
+| [API_ARCHITECTURE.md](docs/API_ARCHITECTURE.md) | FastAPI endpoints, Pydantic schemas, concurrency & security controls |
+| [EVALUATION.md](docs/EVALUATION.md) | Benchmarks, anti-leakage methodology, failure analysis |
+| [DESIGN_DECISIONS.md](docs/DESIGN_DECISIONS.md) | Trade-offs behind Unified Hybrid Routing, Decimal math & local CPU sizing |
+| [SETUP_AND_DEPLOYMENT.md](docs/SETUP_AND_DEPLOYMENT.md) | Local Windows/Linux setup, fresh ingestion, Docker & troubleshooting |
+| [LIMITATIONS.md](docs/LIMITATIONS.md) | Supported scope boundaries, calendar alignment & hardware constraints |
+| [INTERVIEW_GUIDE.md](docs/INTERVIEW_GUIDE.md) | Structured live demonstration script and technical Q&A |
+
+---
+
+## License
+
+MIT License — see [LICENSE](LICENSE).

@@ -33,7 +33,7 @@ def main():
     a.add_argument("--modes",nargs="+",choices=["dense","sparse","hybrid","reranked","agentic"],default=["dense","hybrid","reranked","agentic"])
     a.add_argument("--limit",type=int);a.add_argument("--allow-draft",action="store_true")
     a=command("routing-eval");inference(a);a.add_argument("--cases",type=Path,required=True);a.add_argument("--out",type=Path,required=True)
-    a.add_argument("--router",choices=["legacy","semantic","general"],required=True)
+    a.add_argument("--router",choices=["legacy","semantic"],required=True)
     a=command("financebench-prepare",False);a.add_argument("--source",type=Path,required=True);a.add_argument("--out",type=Path,required=True);embed(a)
     a=command("financebench-eval",False);a.add_argument("--data",type=Path,required=True);a.add_argument("--out",type=Path,required=True)
     a.add_argument("--modes",nargs="+",choices=["dense","sparse","hybrid","reranked"],default=["dense","hybrid","reranked"])
