@@ -139,8 +139,8 @@ def evaluate(path,case_path,out,modes,backend,reranker,limit=None,allow_draft=Fa
     chunks={c["chunk_id"]:c for c in engine.retriever.chunks}
     config={"snapshot":path.name,"dataset_kind":engine.manifest["kind"],"case_sha256":sha(case_path.read_bytes()),"index_sha256":sha((path/"index.json").read_bytes()),
             "manifest_sha256":sha((path/"manifest.json").read_bytes()),"facts_sha256":sha((path/"facts.sqlite").read_bytes()),
-            "backend":backend,"reranker":reranker,"embedding":engine.retriever.meta,"modes":modes,"limit":limit,
-            "model_settings":{k:os.getenv(k) for k in ["FINSIGHT_OLLAMA_MODEL","FINSIGHT_HF_MODEL","FINSIGHT_HF_REVISION","FINSIGHT_BGE_REVISION","FINSIGHT_RERANK_REVISION","FINSIGHT_DEVICE","FINSIGHT_TOP_K"]},
+            "backend":backend,"query_router":engine.query_router,"reranker":reranker,"embedding":engine.retriever.meta,"modes":modes,"limit":limit,
+            "model_settings":{k:os.getenv(k) for k in ["FINSIGHT_OLLAMA_MODEL","FINSIGHT_HF_MODEL","FINSIGHT_HF_REVISION","FINSIGHT_BGE_REVISION","FINSIGHT_RERANK_REVISION","FINSIGHT_DEVICE","FINSIGHT_TOP_K","FINSIGHT_QUERY_ROUTER"]},
             "code_sha256":sha(b"".join(p.read_bytes() for p in sorted(Path(__file__).parent.glob("*.py")))),
             "python":platform.python_version(),"langgraph_version":version("langgraph"),
             "allow_draft":allow_draft,"created_at":now()}

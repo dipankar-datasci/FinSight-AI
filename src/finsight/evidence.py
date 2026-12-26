@@ -17,12 +17,38 @@ about as by against under across including applicable if only also one each both
 change changed changes changing difference differences over time
 earlier later same unchanged wording comparable excerpt excerpts
 major main disclosure disclosures explain question give please matter
+identify identified associate associated consider considered
 would could can should may might will has have had been being
 """.split())
 
 
+# A trailing document reference constrains the source, not the risk topic.
+# Remove only a bounded prepositional filing reference, not "annual" itself.
+SOURCE_CONTEXT = re.compile(
+    r"\b(?:in|from|according to)\s+"
+    r"(?:(?:the|its|their|this|that|company['’]s)\s+)?"
+    r"(?:(?:fy\s*)?(?:19|20)\d{2}\s+)?"
+    r"(?:annual\s+(?:report|filing)s?|(?:form\s+)?10\s*[-–]?\s*k(?:\s+filing)?|filing)"
+    r"(?=\s*[?.!,;:]*\s*$)", re.I
+)
+
+
+def strip_source_context(question):
+    """Drop a trailing filing reference, leaving scope validation untouched."""
+    original=str(question)
+    if not SOURCE_CONTEXT.search(original):
+        return original
+    return SOURCE_CONTEXT.sub("", original).strip(" \t?.!,;:")
+
+
 def _stem(word):
     # Deliberately lightweight morphology, no extra language-model dependency.
+    # Match common compound and inflection variants without requiring exact
+    # punctuation, e.g. cyberattack(s) and cybersecurity share a topic.
+    if word in {"cybersecurity", "cyberattack", "cyberattacks", "cyberthreat", "cyberthreats", "cyber"}:
+        return "cyber"
+    if word in {"regulatory","regulator","regulators"}:
+        return "regulat"
     if len(word) > 5 and word.endswith("ies"):
         word = word[:-3] + "y"
     elif len(word) > 4 and word.endswith("s") and not word.endswith(("ss", "us", "is")):
@@ -48,7 +74,7 @@ def _words(text):
 
 def topic_words(question, scope_words=()):
     ignored = SCAFFOLD | {w for name in scope_words for w in _words(name)}
-    return [_stem(w) for w in _words(question) if len(w)>1 and w not in ignored and not re.fullmatch(r"fy\d{4}", w) and w != "fy"]
+    return [_stem(w) for w in _words(strip_source_context(question)) if len(w)>1 and w not in ignored and not re.fullmatch(r"fy\d{4}", w) and w != "fy"]
 
 
 def relevant(question, text, section=None, scope_words=()):
@@ -57,21 +83,55 @@ def relevant(question, text, section=None, scope_words=()):
         # Only a genuinely broad risk-disclosure request may use generic excerpts.
         return section == "1a" and bool(re.search(r"\b(risks?|disclosures?|risk factors)\b", question, re.I))
     hits = terms.intersection(_stem(w) for w in _words(text))
-    return len(hits) >= (2 if len(terms) >= 2 else 1)
+    # For a specific cyber question, incidental product/technology terms
+    # alone are not enough. Common security incident wording is accepted.
+    if "cyber" in terms and "cyber" not in hits and not re.search(
+            r"\b(?:security|vulnerabilit\w*|malware|ransomware|data breach\w*|unauthori[sz]ed access)\b",
+            text, re.I):
+        return False
+    # Long multi-topic questions need more than two incidental matches.
+    minimum = min(3, max(1, (len(terms)+1)//2))
+    if len(terms) >= 2:
+        minimum = max(2, minimum)
+    return len(hits) >= minimum
 
 
 def complete_sentences(text):
     """Return contiguous, complete-looking source sentences; skip ragged edges."""
     clean = re.sub(r"\s+", " ", str(text)).strip()
     out = []
-    for index, sentence in enumerate(re.split(r"(?<=[.!?])\s+", clean)):
-        sentence = sentence.strip()
-        if not 12 <= len(sentence) <= 1000 or sentence[-1] not in ".!?":
+    # SEC risk sections frequently use bullet items terminated by semicolons.
+    # Keep exact, complete-looking bullet spans; do not synthesize punctuation.
+    pieces = re.split(r"(?=•)", clean)
+    for part_index, part in enumerate(pieces):
+        part = part.strip()
+        if not part:
             continue
-        if index == 0 and sentence[0].islower():
-            continue
-        out.append(sentence)
+        if part.startswith("•"):
+            if 12 <= len(part) <= 1000 and (part[-1] in ".!?;" or part_index < len(pieces)-1):
+                out.append(part)
+                continue
+            # Too long or ragged at the end: individual complete sentences only.
+        for index, sentence in enumerate(re.split(r"(?<=[.!?])\s+", part)):
+            sentence = sentence.strip()
+            if not 12 <= len(sentence) <= 1000 or sentence[-1] not in ".!?":
+                continue
+            if index == 0 and sentence[0].islower():
+                continue
+            out.append(sentence)
     return out
+
+
+LIMIT_REQUEST = re.compile(r"\b(?:limitations?|constraints?|drawbacks?|shortcomings?)\b", re.I)
+LIMIT_EVIDENCE = re.compile(
+    r"\b(?:may not|cannot|can't|unable|not effective|ineffective|does not|do not|"
+    r"insufficient|not guarantee)\b", re.I)
+LIMIT_SECONDARY = re.compile(r"\b(?:only|limited|limiting|partially|partial|up to)\b", re.I)
+
+
+def first_per_group(ranked):
+    """Reserve one strong deterministic excerpt for each requested group."""
+    return [ranked[group][0] for group in sorted(ranked) if ranked[group]]
 
 
 def rank_candidates(question, evidence, scope_words=()):
@@ -96,7 +156,8 @@ def rank_candidates(question, evidence, scope_words=()):
             e, sentence, words, hits = row
             adjacent = len(pairs.intersection(zip(words, words[1:])))
             rarity = sum(log(1 + (n + 1) / (df[t] + 1)) for t in hits)
-            return (-len(hits), -adjacent, -rarity, -float(e.get("score", 0)),
+            limitation = (2 if LIMIT_EVIDENCE.search(sentence) else int(bool(LIMIT_SECONDARY.search(sentence)))) if LIMIT_REQUEST.search(question) else 0
+            return (-limitation, -len(hits), -adjacent, -rarity, -float(e.get("score", 0)),
                     len(sentence), e["id"], sentence)
         unique = []
         for e, sentence, _, _ in sorted(rows, key=key):
@@ -131,3 +192,67 @@ def candidate_payload(ranked, evidence, per_group=4, budget=8000):
                              "fiscal_year": e["fiscal_year"], "text": q["quote"]})
             budget -= cost
     return selected
+
+
+def focused_lexical_scores(question, texts, scope_words=()):
+    """Scoped BM25 with consistent topic normalization and a local phrase bonus.
+
+    Returns one score per source chunk. Metadata is not a lexical feature here:
+    the caller has already enforced company/year/section. No stored vectors
+    or chunks are changed. A zero-topic request retains the normal retriever.
+    """
+    words = topic_words(question, scope_words)
+    terms = set(words)
+    if not terms:
+        return None
+    docs = [topic_words(text, scope_words) for text in texts]
+    counts = [Counter(ws) for ws in docs]
+    n = len(docs)
+    if not n:
+        return []
+    df = Counter(t for doc in counts for t in doc if t in terms)
+    weights = {t: log(1 + (n-df[t]+0.5)/(df[t]+0.5)) for t in terms}
+    avg = max(1, sum(map(len, docs))/n)
+    pairs = set(zip(words, words[1:]))
+    scores = []
+    for ws, doc in zip(docs, counts):
+        k = 1.5*(0.25+0.75*len(ws)/avg)
+        bm = sum(weights[t]*doc[t]*2.5/(doc[t]+k) for t in terms if doc[t])
+        phrase = sum(min(weights[a],weights[b]) for a,b in pairs.intersection(zip(ws,ws[1:])))
+        scores.append(bm + 0.5*phrase)
+    return scores
+
+
+
+def merge_model_quotes(question, ranked, evidence, model_quotes, risk_delta=False, scope_words=()):
+    """Preserve a strong ranked excerpt without discarding model choices.
+
+    Verification still checks source identity, exact substring, relevance,
+    duplicate and per-group caps. On risk-delta where only one quote is
+    allowed per group, reserve the ranked quote only if model choices cover
+    fewer topical terms (or there is no source-matched model choice).
+    """
+    fallback = fallback_quotes(ranked, 1 if risk_delta else 2)
+    primary = first_per_group(ranked)
+    if not risk_delta:
+        return primary + model_quotes + fallback
+    terms = set(topic_words(question, scope_words))
+    def coverage(q):
+        return len(terms.intersection(topic_words(q["quote"], scope_words)))
+    preferred = []
+    for q in primary:
+        e = evidence[q["id"]]
+        group = (e["ticker"], e["fiscal_year"])
+        matching = []
+        for candidate in model_quotes:
+            source = evidence.get(candidate["id"])
+            if not source or source.get("kind") == "fact":
+                continue
+            if (source["ticker"],source["fiscal_year"]) != group:
+                continue
+            exact = " ".join(candidate["quote"].split()) in " ".join(source["text"].split())
+            if exact and relevant(question,candidate["quote"],source.get("section"),scope_words):
+                matching.append(candidate)
+        if not matching or max(map(coverage, matching)) < coverage(q):
+            preferred.append(q)
+    return preferred + model_quotes + fallback

@@ -1,0 +1,2 @@
+mode,n,task_success,numeric_accuracy,gold_passage_coverage,retrieval_passage_recall,mrr_over_narrative_queries,median_latency_ms,p95_latency_ms
+agentic,30,0.9,1.0,0.7857,1.0,0.7727,32.65,43839.52

@@ -1,0 +1,102 @@
+{
+  "agentic": {
+    "n": 30,
+    "task_success": 0.8,
+    "status_accuracy": 1.0,
+    "numeric_accuracy": 1.0,
+    "gold_passage_coverage": 0.5,
+    "retrieval_passage_recall": 0.6429,
+    "mrr_over_narrative_queries": 0.5909,
+    "citation_id_validity": 1.0,
+    "numeric_fields": 23,
+    "passage_labels": 14,
+    "median_latency_ms": 29.5,
+    "p95_latency_ms": 49715.65,
+    "by_family": {
+      "abstention": {
+        "n": 4,
+        "task_success": 1.0,
+        "status_accuracy": 1.0,
+        "numeric_accuracy": null,
+        "gold_passage_coverage": null,
+        "retrieval_passage_recall": null,
+        "mrr_over_narrative_queries": null,
+        "citation_id_validity": null,
+        "numeric_fields": 0,
+        "passage_labels": 0,
+        "median_latency_ms": 3.83,
+        "p95_latency_ms": 9.98
+      },
+      "comparison": {
+        "n": 3,
+        "task_success": 1.0,
+        "status_accuracy": 1.0,
+        "numeric_accuracy": 1.0,
+        "gold_passage_coverage": null,
+        "retrieval_passage_recall": null,
+        "mrr_over_narrative_queries": null,
+        "citation_id_validity": 1.0,
+        "numeric_fields": 8,
+        "passage_labels": 0,
+        "median_latency_ms": 18.66,
+        "p95_latency_ms": 22.28
+      },
+      "mixed": {
+        "n": 3,
+        "task_success": 0.3333,
+        "status_accuracy": 1.0,
+        "numeric_accuracy": 1.0,
+        "gold_passage_coverage": 0.3333,
+        "retrieval_passage_recall": 1.0,
+        "mrr_over_narrative_queries": 1.0,
+        "citation_id_validity": 1.0,
+        "numeric_fields": 3,
+        "passage_labels": 3,
+        "median_latency_ms": 36707.9,
+        "p95_latency_ms": 49715.65
+      },
+      "narrative": {
+        "n": 5,
+        "task_success": 0.4,
+        "status_accuracy": 1.0,
+        "numeric_accuracy": null,
+        "gold_passage_coverage": 0.4,
+        "retrieval_passage_recall": 0.4,
+        "mrr_over_narrative_queries": 0.4,
+        "citation_id_validity": 1.0,
+        "numeric_fields": 0,
+        "passage_labels": 5,
+        "median_latency_ms": 34672.15,
+        "p95_latency_ms": 42101.17
+      },
+      "numeric": {
+        "n": 12,
+        "task_success": 1.0,
+        "status_accuracy": 1.0,
+        "numeric_accuracy": 1.0,
+        "gold_passage_coverage": null,
+        "retrieval_passage_recall": null,
+        "mrr_over_narrative_queries": null,
+        "citation_id_validity": 1.0,
+        "numeric_fields": 12,
+        "passage_labels": 0,
+        "median_latency_ms": 14.21,
+        "p95_latency_ms": 33661.54
+      },
+      "risk_delta": {
+        "n": 3,
+        "task_success": 0.6667,
+        "status_accuracy": 1.0,
+        "numeric_accuracy": null,
+        "gold_passage_coverage": 0.6667,
+        "retrieval_passage_recall": 0.6667,
+        "mrr_over_narrative_queries": 0.5,
+        "citation_id_validity": 1.0,
+        "numeric_fields": 0,
+        "passage_labels": 6,
+        "median_latency_ms": 38649.73,
+        "p95_latency_ms": 99602.18
+      }
+    }
+  }
+}

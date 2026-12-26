@@ -9,4 +9,4 @@ def snapshot(tmp_path_factory):
     return p
 @pytest.fixture(scope="module")
 def engine(snapshot):
-    return Engine(snapshot,backend="rules",reranker="lexical")
+    return Engine(snapshot,backend="rules",reranker="lexical",query_router="legacy")
