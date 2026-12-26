@@ -29,10 +29,21 @@ def _make_demo_home(tmp_path):
     return tmp_path
 
 
+def _auth_client(app):
+    client = TestClient(app)
+    res = client.post(
+        "/api/v1/auth/register",
+        json={"email": "analyst@example.com", "password": "Password123!", "display_name": "Analyst"},
+    )
+    assert res.status_code == 200
+    client.headers.update({"X-CSRF-Token": res.json()["csrf_token"]})
+    return client
+
+
 def test_universe_and_analytics_endpoints(tmp_path, monkeypatch):
     home = _make_demo_home(tmp_path)
     monkeypatch.setenv("FINSIGHT_REPORTS_DIR", str(tmp_path / "reports"))
-    client = TestClient(create_app(snapshot="demo", home=home, backend="rules", reranker="lexical"))
+    client = _auth_client(create_app(snapshot="demo", home=home, backend="rules", reranker="lexical", app_db=tmp_path / "app.sqlite"))
 
     h = client.get("/health")
     assert h.status_code == 200
@@ -69,7 +80,7 @@ def test_universe_and_analytics_endpoints(tmp_path, monkeypatch):
 def test_evidence_context_endpoint(tmp_path, monkeypatch):
     home = _make_demo_home(tmp_path)
     monkeypatch.setenv("FINSIGHT_REPORTS_DIR", str(tmp_path / "reports"))
-    client = TestClient(create_app(snapshot="demo", home=home, backend="rules", reranker="lexical"))
+    client = _auth_client(create_app(snapshot="demo", home=home, backend="rules", reranker="lexical", app_db=tmp_path / "app_ev.sqlite"))
 
     # Fetch a real fact citation ID and text chunk citation ID via /api/v1/analytics & /api/v1/query
     uni = client.get("/api/v1/universe").json()
@@ -125,7 +136,7 @@ def test_evaluations_discovery_filters_routing_reports(tmp_path, monkeypatch):
     monkeypatch.setenv("FINSIGHT_REPORTS_DIR", str(reports))
     monkeypatch.delenv("FINSIGHT_EVAL_REPORT", raising=False)
 
-    client = TestClient(create_app(snapshot="demo", home=home, backend="rules", reranker="lexical"))
+    client = _auth_client(create_app(snapshot="demo", home=home, backend="rules", reranker="lexical", app_db=tmp_path / "app_eval.sqlite"))
     res = client.get("/api/v1/evaluations")
     assert res.status_code == 200
     body = res.json()
@@ -223,3 +234,23 @@ def test_domain_check_blocks_outside_domain_and_allows_corporate_research():
 
     r_in = route("What competitive pressures did the company highlight in its annual filing?", model, mapper, in_domain)
     assert r_in.plan.intent == "narrative"
+
+
+def test_broad_item_1a_risk_summary_relevance_and_semantic_stem_tolerance():
+    from finsight.evidence import relevant
+    from finsight.query_understanding import MetricProposal
+
+    assert relevant(
+        "summarize key risk factors disclosed in item 1a",
+        "Item 1A. Risk Factors. Our business faces cybersecurity, regulatory, and supply chain risks.",
+        section="1a",
+    )
+
+    mapper = SemanticMapper(_DummyEmbedder())
+    proposal = MetricProposal(metric="operating_cash_flow", span="operating cash flows generated from day-to-day operations")
+    validated = mapper.validate(
+        "What were the operating cash flows generated from daily operations in FY2024?",
+        proposal,
+    )
+    assert validated is not None
+

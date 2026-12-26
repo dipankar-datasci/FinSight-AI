@@ -1,19 +1,26 @@
 import React, { useEffect, useState } from "react";
+import { ChevronDown, ChevronUp } from "lucide-react";
 import { getEvaluations } from "../api";
 import { formatLatency, formatPct } from "../format";
 
 const REPORT_LABELS = {
-  sec_five_benchmark_qwen_v2: "5-Company SEC Benchmark (Current)",
-  sec_five_benchmark_qwen_v1: "5-Company SEC Benchmark (Initial)",
+  release_benchmark: "Release 5-Company SEC Benchmark (Current)",
+  sec_five_benchmark_qwen_v2: "5-Company SEC Benchmark (v2)",
+  sec_five_benchmark_qwen_v1: "5-Company SEC Benchmark (v1)",
+  archived_five_company_v2: "Archived 5-Company Benchmark (v2)",
+  archived_five_company_v1: "Archived 5-Company Benchmark (v1)",
   sec_test_semantic_v2_qwen: "3-Company Held-Out Evaluation (Hybrid)",
   sec_test_qwen3b_lexical_v2: "3-Company Held-Out Evaluation (Baseline)",
   sec_test_rules_lexical_v2: "3-Company Held-Out Evaluation (Deterministic)",
   sec_dev_rules_agentic_lexical: "3-Company Development Suite (Deterministic)",
-  route_generalization_unified_qwen_v2: "Unseen Query Generalization (Current)",
+  fixture_metrics: "Synthetic Fixture Smoke Benchmark",
+  release_router_regression: "Release Query Generalization Regression",
+  release_router_holdout: "Frozen Unseen Holdout Routing Suite",
+  route_generalization_unified_qwen_v2: "Unseen Query Generalization (v2)",
   route_generalization_semantic_qwen: "Unseen Query Generalization (Pre-Audit)",
   route_generalization_qwen_v2: "Unseen Query Generalization (LLM-Only)",
-  route_dev_unified_qwen: "Development Routing Suite (Current)",
-  route_challenge_unified_qwen: "Challenge Routing Suite (Current)",
+  route_dev_unified_qwen: "Development Routing Suite (Unified)",
+  route_challenge_unified_qwen: "Challenge Routing Suite (Unified)",
 };
 
 function labelForReport(id) {
@@ -41,6 +48,7 @@ export default function EvaluationTab() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [showRoutingHistory, setShowRoutingHistory] = useState(false);
+  const [showFailureLog, setShowFailureLog] = useState(true);
 
   useEffect(() => {
     let cancelled = false;
@@ -62,7 +70,12 @@ export default function EvaluationTab() {
   }, [selectedReportId]);
 
   if (loading && !payload) {
-    return <section className="panel">Loading verified quality assurance benchmarks...</section>;
+    return (
+      <section className="panel loading-panel">
+        <div className="spinner" aria-hidden="true" />
+        <span>Loading verified benchmark reports...</span>
+      </section>
+    );
   }
   if (error) {
     return <section className="alert alert-danger">{error}</section>;
@@ -78,15 +91,15 @@ export default function EvaluationTab() {
 
   return (
     <div className="stack-lg">
-      <section className="panel controls-bar">
+      <section className="panel panel-compact controls-bar" style={{ alignItems: "center" }}>
         <div>
-          <h3>Platform Accuracy &amp; Quality Assurance</h3>
-          <p className="muted-copy">
-            Verified accuracy, numerical grounding, and scope-safety benchmarks measured on SEC filing datasets.
-          </p>
+          <h3>Verified Quality &amp; Governance Reports</h3>
+          <span className="muted-copy">
+            Measured end-to-end accuracy, XBRL grounding, and safety guardrails across SEC benchmarks.
+          </span>
         </div>
         {history.length > 0 && (
-          <div className="controls-group">
+          <div className="controls-group" style={{ minWidth: "300px" }}>
             <label htmlFor="report-select" className="field-label">Audit Report</label>
             <select
               id="report-select"
@@ -96,7 +109,7 @@ export default function EvaluationTab() {
             >
               {history.map((h) => (
                 <option key={h.id} value={h.id}>
-                  {labelForReport(h.id)}
+                  {labelForReport(h.id)} · [{h.dataset_kind === "sec" ? "SEC" : "Synthetic"}] · {h.snapshot}
                 </option>
               ))}
             </select>
@@ -108,40 +121,47 @@ export default function EvaluationTab() {
         <section className="alert alert-warning">{payload?.message || "No verification report available."}</section>
       )}
 
+      {payload?.available && payload?.snapshot_match === false && (
+        <section className="alert alert-warning">
+          <strong>Dataset Provenance Notice:</strong> Report ran on snapshot <code>{cfg.snapshot}</code> ({cfg.dataset_kind}),
+          whereas active UI snapshot is <code>{payload.active_snapshot}</code> ({payload.active_kind}).
+        </section>
+      )}
+
       {payload?.available && agentic && (
         <>
           <section className="kpi-grid">
             <div className="kpi-card">
-              <span className="kpi-label">End-to-End Task Success</span>
-              <strong className="kpi-value">{formatPct(agentic.task_success)}</strong>
-              <span className="kpi-sub">Evaluated across {agentic.n} benchmark cases</span>
+              <span className="kpi-label">Benchmark Coverage</span>
+              <strong className="kpi-value">{agentic.n} Cases</strong>
+              <span className="kpi-sub">Snapshot: {cfg.snapshot || "—"} ({cfg.dataset_kind || "—"})</span>
             </div>
             <div className="kpi-card">
-              <span className="kpi-label">Financial Arithmetic Accuracy</span>
+              <span className="kpi-label">Financial Arithmetic</span>
               <strong className="kpi-value">{formatPct(agentic.numeric_accuracy)}</strong>
               <span className="kpi-sub">{agentic.numeric_fields} audited XBRL &amp; ratio cells</span>
             </div>
             <div className="kpi-card">
-              <span className="kpi-label">Citation &amp; Passage Recall</span>
-              <strong className="kpi-value">
-                {formatPct(agentic.citation_id_validity)} · {formatPct(agentic.retrieval_passage_recall)}
-              </strong>
-              <span className="kpi-sub">Mean Reciprocal Rank: {agentic.mrr_over_narrative_queries?.toFixed(3) ?? "—"}</span>
+              <span className="kpi-label">Retrieval MRR</span>
+              <strong className="kpi-value">{agentic.mrr_over_narrative_queries?.toFixed(3) ?? "—"}</strong>
+              <span className="kpi-sub">Mean reciprocal rank across narratives</span>
             </div>
             <div className="kpi-card">
-              <span className="kpi-label">Median Response Time</span>
-              <strong className="kpi-value">{formatLatency(agentic.median_latency_ms)}</strong>
-              <span className="kpi-sub">Dataset: {cfg.snapshot || "—"}</span>
+              <span className="kpi-label">Latency (Median / p95)</span>
+              <strong className="kpi-value">
+                {formatLatency(agentic.median_latency_ms)} / {formatLatency(agentic.p95_latency_ms)}
+              </strong>
+              <span className="kpi-sub">Commit {cfg.code_sha256 ? cfg.code_sha256.slice(0, 8) : "—"}</span>
             </div>
           </section>
 
           <section className="panel">
             <div className="panel-head">
-              <h3>Quality Assurance Metrics</h3>
+              <h3>Benchmark Performance Dimensions</h3>
               <span className="muted-count">{labelForReport(payload.report_id)}</span>
             </div>
             <div className="meter-grid">
-              <AccuracyMeter label="Overall Task Completion" value={agentic.task_success} />
+              <AccuracyMeter label="Overall Task Success" value={agentic.task_success} />
               <AccuracyMeter label="Scope & Abstention Accuracy" value={agentic.status_accuracy} />
               <AccuracyMeter label="Financial Arithmetic Accuracy" value={agentic.numeric_accuracy} />
               <AccuracyMeter label="Citation Lineage Validity" value={agentic.citation_id_validity} />
@@ -153,8 +173,8 @@ export default function EvaluationTab() {
           {byFamily.length > 0 && (
             <section className="panel">
               <div className="panel-head">
-                <h3>Accuracy by Query Category</h3>
-                <span className="muted-count">{byFamily.length} analytical categories</span>
+                <h3>Results by Query Category</h3>
+                <span className="muted-count">{byFamily.length} categories</span>
               </div>
               <div className="table-wrap">
                 <table className="data-table">
@@ -191,13 +211,35 @@ export default function EvaluationTab() {
         </>
       )}
 
+      {payload?.failure_analysis && (
+        <section className="panel panel-compact">
+          <button
+            type="button"
+            className="disclosure-toggle-bar"
+            onClick={() => setShowFailureLog((v) => !v)}
+          >
+            <div>
+              <h3>Failure Diagnostics</h3>
+              <span className="muted-copy">Transparent log of unresolved or degraded benchmark cases</span>
+            </div>
+            <span className="muted-copy" style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}>
+              {showFailureLog ? "Hide" : "Show"}
+              {showFailureLog ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+            </span>
+          </button>
+          {showFailureLog && (
+            <pre className="trace-pre" style={{ marginTop: "12px" }}>{payload.failure_analysis.trim()}</pre>
+          )}
+        </section>
+      )}
+
       {routing.length > 0 && (
         <section className="panel">
           <div className="panel-head">
             <div>
               <h3>Scope &amp; Safety Guardrails</h3>
               <span className="muted-copy">
-                Measures unseen query routing accuracy and verifies zero unsafe executions on out-of-scope questions.
+                Unseen query routing accuracy and unsafe execution count on out-of-scope prompts.
               </span>
             </div>
             <button type="button" className="text-btn" onClick={() => setShowRoutingHistory((v) => !v)}>

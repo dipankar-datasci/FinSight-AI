@@ -128,10 +128,14 @@ def test_fixture_gold(engine):
         r=engine.query(Query(question=c["question"],tickers=c["tickers"],fiscal_years=c["fiscal_years"]))
         assert score_case(c,r,{x["chunk_id"]:x for x in engine.retriever.chunks})["success"],c["case_id"]
 
-def test_api(snapshot):
-    app=create_app(snapshot=snapshot.name,home=snapshot.parent,backend="rules")
+def test_api(snapshot, tmp_path):
+    app=create_app(snapshot=snapshot.name,home=snapshot.parent,backend="rules",app_db=tmp_path/"app.sqlite")
     with TestClient(app) as client:
         assert client.get("/health").json()["artifacts_present"]
+        assert client.get("/api/v1/universe").status_code==401
+        reg=client.post("/api/v1/auth/register",json={"email":"analyst@example.com","password":"Password123!","display_name":"Analyst"})
+        assert reg.status_code==200
+        client.headers.update({"X-CSRF-Token": reg.json()["csrf_token"]})
         assert client.get("/api/v1/universe").json()["kind"]=="synthetic"
         r=client.post("/api/v1/query",json={"question":"revenue","tickers":["ALP"],"fiscal_years":[2024]})
         assert r.status_code==200 and r.json()["table"][0]["value"]=="120000000"

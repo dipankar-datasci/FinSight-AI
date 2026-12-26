@@ -38,7 +38,7 @@ CATALOG = {
         "net earnings",
     ),
     "assets": (
-        "total balance sheet assets combining current short-term and noncurrent long-term assets",
+        "total assets value on the balance sheet",
         "total resources and property owned by the business",
         "everything on the asset side of the balance sheet",
     ),
@@ -460,14 +460,29 @@ class SemanticMapper:
         if proposal.metric == "clarify":
             return None, "model explicitly requested clarification"
         span = proposal.span.strip()
-        if not span or span.casefold() not in clause.casefold():
+        if not span:
             return None, "missing or non-verbatim metric span"
+        norm_span = norm(span)
+        norm_clause = norm(clause)
+        verbatim = norm_span in norm_clause
+        if not verbatim:
+            span_tokens = re.findall(r"[a-z]+", norm_span)
+            clause_tokens = re.findall(r"[a-z]+", norm_clause)
+            exact_hits = sum(1 for w in span_tokens if w in clause_tokens)
+            min_prefix = 2 if exact_hits / max(1, len(span_tokens)) >= 0.85 else 3
+            stem_ok = all(
+                w in clause_tokens or any(cw[:min_prefix] == w[:min_prefix] for cw in clause_tokens if len(cw) >= min_prefix)
+                for w in span_tokens
+                if len(w) >= 3
+            )
+            if len(span_tokens) < 5 or exact_hits / max(1, len(span_tokens)) < 0.85 or not stem_ok:
+                return None, "missing or non-verbatim metric span"
         words = set(re.findall(r"[a-z]+", span.casefold())) - GENERIC
         if len(words) < 2 or len(span) < 9 or NOT_INDEXED.search(span):
             return None, "metric span lacks specific financial meaning"
         if self.embedder.kind != "bge":
             return None, "pretrained semantic embeddings unavailable"
-        ranking = self.rank(span, ratio_only=ratio_only)
+        ranking = self.rank(span if verbatim else clause, ratio_only=ratio_only)
         metric, score = ranking[0]
         margin = score - ranking[1][1]
         if metric != proposal.metric:

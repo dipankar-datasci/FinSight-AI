@@ -9,7 +9,7 @@ description = "Evidence-grounded corporate financial research and comparison"
 dependencies = [
   "numpy>=1.26,<3", "beautifulsoup4>=4.12,<5", "requests>=2.32,<3",
   "pydantic>=2.9,<3", "langgraph>=1.0,<2", "fastapi>=0.115,<1",
-  "uvicorn>=0.30,<1", "python-dotenv>=1,<2"
+  "uvicorn>=0.30,<1", "python-dotenv>=1,<2", "argon2-cffi>=23.1,<26"
 ]
 [project.scripts]
 finsight = "finsight.cli:main"

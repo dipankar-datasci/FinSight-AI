@@ -3,23 +3,68 @@ from __future__ import annotations
 
 from contextlib import closing
 from decimal import Decimal, InvalidOperation
+import hashlib
 import json
 import logging
 import os
 from pathlib import Path
 import re
+import secrets
 import sqlite3
 from threading import Lock
 
 from bs4 import BeautifulSoup
-from fastapi import FastAPI, HTTPException, Query as FastAPIQuery
+from fastapi import Depends, FastAPI, HTTPException, Query as FastAPIQuery, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from .agent import Engine
+from .app_store import AppStore
+from .auth import (
+    CSRF_HEADER_NAME,
+    AuthThrottle,
+    check_json_content_type,
+    check_trusted_origin,
+    clear_session_cookie,
+    hash_password,
+    issue_session,
+    provision_optional_demo_user,
+    registration_enabled,
+    resolve_session,
+    set_session_cookie,
+    validate_email,
+    validate_password,
+    verify_password,
+)
 from .common import checked_snapshot, load, root
+from .conversations import build_turn_summary, resolve_follow_up, updated_context_from_result
 from .facts import ALIASES, ALL_METRICS, FactStore, compare
-from .schemas import Query
+from .memos import (
+    build_analytics_payload,
+    build_verified_query_payload,
+    build_verified_screening_payload,
+    deduplicate_citations,
+    period_ends_for_scope,
+    render_memo_markdown,
+    validate_memo_scope,
+)
+from .schemas import (
+    AuthLogin,
+    AuthRegister,
+    ConversationCreate,
+    ConversationMessageCreate,
+    ConversationUpdate,
+    DisclosureScreenRequest,
+    FilingQuery,
+    MemoAttachItem,
+    MemoCreate,
+    MemoUpdate,
+    NumericScreenRequest,
+    ProfileUpdate,
+    Query,
+    WatchlistCreate,
+)
+from .screening import load_risk_rules, screen_disclosure, screen_numeric
 
 logger = logging.getLogger(__name__)
 
@@ -122,24 +167,32 @@ DEFAULT_ANALYTICS_METRICS = [
 ]
 
 PREFERRED_REPORTS = {
-    "sec_five_fy22_24": "sec_five_benchmark_qwen_v2",
+    "sec_five_fy22_24": "release_benchmark",
     "sec_fy22_24": "sec_test_qwen3b_lexical_v2",
     "demo": "fixture_metrics",
 }
 
 
-def _discover_reports(snapshot_name: str, snapshot_kind: str) -> tuple[Path | None, list[dict], list[dict]]:
-    """Find valid evaluation reports under reports/ without exposing arbitrary paths."""
+def _discover_reports(snapshot_name: str, snapshot_kind: str) -> tuple[Path | None, list[dict], list[dict], dict[str, Path]]:
+    """Find valid evaluation reports under reports/ and archived docs/evaluation_artifacts/ safely."""
     reports_dir = Path(os.getenv("FINSIGHT_REPORTS_DIR", "reports"))
-    if not reports_dir.is_dir():
-        return None, [], []
+    artifacts_root = Path(os.getenv("FINSIGHT_ARTIFACTS_DIR", "docs/evaluation_artifacts"))
+
+    candidates: list[tuple[str, Path, bool]] = []
+    if reports_dir.is_dir():
+        for sub in sorted(reports_dir.iterdir()):
+            if sub.is_dir():
+                candidates.append((sub.name, sub, False))
+    if artifacts_root.is_dir() and not os.getenv("FINSIGHT_REPORTS_DIR"):
+        for sub in sorted(artifacts_root.glob("*/*")):
+            if sub.is_dir() and (sub / "metrics.json").is_file() and (sub / "run_config.json").is_file():
+                candidates.append((f"archived_{sub.parent.name}_{sub.name}", sub, True))
 
     answer_reports: list[dict] = []
     routing_reports: list[dict] = []
+    report_paths: dict[str, Path] = {}
 
-    for sub in sorted(reports_dir.iterdir()):
-        if not sub.is_dir():
-            continue
+    for report_id, sub, is_archived in candidates:
         metrics_file = sub / "metrics.json"
         cfg_file = sub / "run_config.json"
         if not (metrics_file.is_file() and cfg_file.is_file()):
@@ -152,7 +205,7 @@ def _discover_reports(snapshot_name: str, snapshot_kind: str) -> tuple[Path | No
         if cfg.get("evaluation_type") == "routing_only":
             routing_reports.append(
                 {
-                    "id": sub.name,
+                    "id": report_id,
                     "snapshot": cfg.get("snapshot"),
                     "router": cfg.get("router"),
                     "backend": cfg.get("backend"),
@@ -169,9 +222,10 @@ def _discover_reports(snapshot_name: str, snapshot_kind: str) -> tuple[Path | No
         agentic = metrics.get("agentic") or next(iter(metrics.values()), None)
         if not isinstance(agentic, dict):
             continue
+        report_paths[report_id] = metrics_file
         answer_reports.append(
             {
-                "id": sub.name,
+                "id": report_id,
                 "snapshot": cfg.get("snapshot"),
                 "dataset_kind": cfg.get("dataset_kind"),
                 "backend": cfg.get("backend"),
@@ -185,34 +239,45 @@ def _discover_reports(snapshot_name: str, snapshot_kind: str) -> tuple[Path | No
                 "mrr": agentic.get("mrr_over_narrative_queries"),
                 "median_latency_ms": agentic.get("median_latency_ms"),
                 "created_at": cfg.get("created_at"),
+                "is_archived": is_archived,
             }
         )
 
     preferred_name = PREFERRED_REPORTS.get(snapshot_name)
     default_path: Path | None = None
-    if preferred_name:
-        cand = reports_dir / preferred_name / "metrics.json"
-        if cand.is_file():
-            default_path = cand
-    if default_path is None and snapshot_kind == "synthetic":
+    if preferred_name and preferred_name in report_paths:
+        default_path = report_paths[preferred_name]
+    if default_path is None and snapshot_kind == "synthetic" and reports_dir.is_dir():
         fixture_metrics = reports_dir / "fixture_metrics.json"
         if fixture_metrics.is_file():
             default_path = fixture_metrics
     if default_path is None and answer_reports:
-        matching = [r for r in answer_reports if r["snapshot"] == snapshot_name]
-        chosen = matching[-1] if matching else answer_reports[-1]
-        default_path = reports_dir / chosen["id"] / "metrics.json"
+        matching = [r for r in answer_reports if r["snapshot"] == snapshot_name and r.get("dataset_kind") == snapshot_kind]
+        if matching:
+            default_path = report_paths[matching[-1]["id"]]
 
-    return default_path, answer_reports, routing_reports
+    return default_path, answer_reports, routing_reports, report_paths
 
 
-def create_app(snapshot=None, home=None, backend=None, reranker=None, static_dir=None):
+def create_app(snapshot=None, home=None, backend=None, reranker=None, static_dir=None, app_db=None):
     app = FastAPI(
         title="FinSight AI",
         version="2.0.0",
         description="Evidence-grounded historical corporate financial research API; not an investment adviser.",
     )
     path = root(snapshot, home)
+    if app_db is not None:
+        db_path = Path(app_db)
+    elif os.getenv("FINSIGHT_APP_DB"):
+        db_path = Path(os.getenv("FINSIGHT_APP_DB"))
+    elif home is not None:
+        db_path = Path(home) / "app_data" / "finsight.sqlite"
+    else:
+        db_path = Path("app_data/finsight.sqlite")
+    app_store = AppStore(db_path)
+    provision_optional_demo_user(app_store)
+    auth_throttle = AuthThrottle()
+
     lock = Lock()
     holder = {"engine": None, "chunks": None, "raw_text": {}}
     origins = [
@@ -223,10 +288,23 @@ def create_app(snapshot=None, home=None, backend=None, reranker=None, static_dir
     app.add_middleware(
         CORSMiddleware,
         allow_origins=origins,
-        allow_credentials=False,
-        allow_methods=["GET", "POST"],
-        allow_headers=["Content-Type"],
+        allow_credentials=True,
+        allow_methods=["GET", "POST", "PATCH", "DELETE"],
+        allow_headers=["Content-Type", CSRF_HEADER_NAME],
     )
+
+    def require_user(request: Request) -> dict:
+        sess = resolve_session(app_store, request)
+        if not sess:
+            raise HTTPException(401, "Authentication required.")
+        return sess
+
+    def require_csrf(request: Request, auth: dict = Depends(require_user)) -> dict:
+        check_trusted_origin(request, origins)
+        header = request.headers.get(CSRF_HEADER_NAME, "")
+        if not header or not secrets.compare_digest(header, auth["csrf_token"]):
+            raise HTTPException(403, "Invalid or missing CSRF token.")
+        return auth
 
     def engine():
         if holder["engine"] is None:
@@ -278,8 +356,72 @@ def create_app(snapshot=None, home=None, backend=None, reranker=None, static_dir
             "query_router": os.getenv("FINSIGHT_QUERY_ROUTER", "semantic"),
         }
 
+    @app.get("/api/v1/auth/config")
+    def auth_config():
+        return {"registration_enabled": registration_enabled()}
+
+    @app.post("/api/v1/auth/register")
+    def auth_register(body: AuthRegister, request: Request, response: Response):
+        check_trusted_origin(request, origins)
+        check_json_content_type(request)
+        if not registration_enabled():
+            raise HTTPException(403, "Self-service registration is disabled.")
+        try:
+            norm_email = validate_email(body.email)
+            validate_password(body.password)
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+        if app_store.get_user_by_email(norm_email):
+            raise HTTPException(409, "An account with this email already exists.")
+        user = app_store.create_user(norm_email, body.display_name, hash_password(body.password))
+        token, csrf_token = issue_session(app_store, user["id"])
+        set_session_cookie(response, request, token)
+        return {"user": user, "csrf_token": csrf_token}
+
+    @app.post("/api/v1/auth/login")
+    def auth_login(body: AuthLogin, request: Request, response: Response):
+        check_trusted_origin(request, origins)
+        check_json_content_type(request)
+        client_host = request.client.host if request.client else "unknown"
+        norm_email = body.email.strip().lower()
+        throttle_key = f"{client_host}:{norm_email}"
+        auth_throttle.check(throttle_key)
+
+        user_row = app_store.get_user_by_email(norm_email)
+        if not user_row or not verify_password(user_row["password_hash"], body.password):
+            auth_throttle.record_failure(throttle_key)
+            raise HTTPException(401, "Invalid email or password.")
+
+        auth_throttle.clear(throttle_key)
+        token, csrf_token = issue_session(app_store, user_row["id"])
+        set_session_cookie(response, request, token)
+        user_public = {
+            "id": user_row["id"],
+            "email": user_row["email"],
+            "display_name": user_row["display_name"],
+            "created_at": user_row["created_at"],
+        }
+        return {"user": user_public, "csrf_token": csrf_token}
+
+    @app.get("/api/v1/auth/me")
+    def auth_me(auth: dict = Depends(require_user)):
+        return {"user": auth["user"], "csrf_token": auth["csrf_token"]}
+
+    @app.post("/api/v1/auth/logout")
+    def auth_logout(request: Request, response: Response, auth: dict = Depends(require_csrf)):
+        app_store.delete_session(auth["token_hash"])
+        clear_session_cookie(response, request)
+        return {"logged_out": True}
+
+    @app.patch("/api/v1/auth/profile")
+    def auth_profile(body: ProfileUpdate, auth: dict = Depends(require_csrf)):
+        updated = app_store.update_user_display_name(auth["user"]["id"], body.display_name)
+        if not updated:
+            raise HTTPException(404, "User profile not found.")
+        return {"user": updated}
+
     @app.get("/api/v1/universe")
-    def universe():
+    def universe(auth: dict = Depends(require_user)):
         try:
             m = checked_snapshot(path)
         except ValueError as e:
@@ -319,6 +461,7 @@ def create_app(snapshot=None, home=None, backend=None, reranker=None, static_dir
     def analytics(
         tickers: str | None = FastAPIQuery(default=None, description="Comma-separated ticker list"),
         metrics: str | None = FastAPIQuery(default=None, description="Comma-separated metric allowlist"),
+        auth: dict = Depends(require_user),
     ):
         try:
             m = checked_snapshot(path)
@@ -357,12 +500,35 @@ def create_app(snapshot=None, home=None, backend=None, reranker=None, static_dir
             "citations": list(evidence.values()),
         }
 
+    def _snapshot_fingerprint() -> str:
+        manifest_file = path / "manifest.json"
+        facts_file = path / "facts.sqlite"
+        m_hash = hashlib.sha256(manifest_file.read_bytes()).hexdigest()[:16] if manifest_file.is_file() else "none"
+        f_hash = hashlib.sha256(facts_file.read_bytes()).hexdigest()[:16] if facts_file.is_file() else "none"
+        return f"{m_hash}:{f_hash}"
+
+    def _cache_result(res: dict, user_id: str, question_text: str = "") -> dict:
+        if isinstance(res, dict) and res.get("request_id"):
+            try:
+                stored = {**res, "question_text": question_text} if question_text else res
+                app_store.cache_query_result(
+                    res["request_id"],
+                    res.get("snapshot_id", path.name),
+                    _snapshot_fingerprint(),
+                    res.get("dataset_kind", "unknown"),
+                    stored,
+                    user_id=user_id,
+                )
+            except Exception:
+                logger.warning("Failed to cache query provenance for %s", res.get("request_id"))
+        return res
+
     @app.post("/api/v1/query")
-    def query(request: Query):
+    def query(request: Query, auth: dict = Depends(require_csrf)):
         if not lock.acquire(blocking=False):
             raise HTTPException(429, "An analysis is already running. Try again shortly.")
         try:
-            return engine().query(request)
+            return _cache_result(engine().query(request), auth["user"]["id"], request.question)
         except (ValueError, FileNotFoundError) as e:
             raise HTTPException(503, str(e))
         except Exception as e:
@@ -371,8 +537,523 @@ def create_app(snapshot=None, home=None, backend=None, reranker=None, static_dir
         finally:
             lock.release()
 
+    @app.post("/api/v1/filings/query")
+    def filing_query(request: FilingQuery, auth: dict = Depends(require_csrf)):
+        try:
+            m = checked_snapshot(path)
+        except ValueError as e:
+            raise HTTPException(503, str(e))
+        matches = [d for d in m.get("documents", []) if d.get("doc_id") == request.doc_id]
+        if not matches:
+            raise HTTPException(404, f"Filing '{request.doc_id}' not found in active snapshot.")
+        if len(matches) > 1:
+            raise HTTPException(409, f"Ambiguous filing identifier '{request.doc_id}' in manifest.")
+
+        if not lock.acquire(blocking=False):
+            raise HTTPException(429, "An analysis is already running. Try again shortly.")
+        try:
+            return _cache_result(engine().query_filing(request), auth["user"]["id"], request.question)
+        except KeyError as e:
+            raise HTTPException(404, str(e))
+        except ValueError as e:
+            raise HTTPException(409, str(e))
+        except FileNotFoundError as e:
+            raise HTTPException(503, str(e))
+        except Exception as e:
+            logger.exception("Filing-scoped query execution failed")
+            raise HTTPException(503, f"Analysis failed ({type(e).__name__}). Check server console and setup.")
+        finally:
+            lock.release()
+
+    def _enrich_conversation(conv: dict) -> dict:
+        fp = _snapshot_fingerprint()
+        return {
+            **conv,
+            "is_historical_snapshot": conv.get("snapshot_fingerprint") != fp or conv.get("snapshot_id") != path.name,
+        }
+
+    @app.get("/api/v1/conversations")
+    def list_conversations(auth: dict = Depends(require_user)):
+        fp = _snapshot_fingerprint()
+        convs = app_store.list_conversations(auth["user"]["id"])
+        return {
+            "active_snapshot": path.name,
+            "active_fingerprint": fp,
+            "conversations": [_enrich_conversation(c) for c in convs],
+        }
+
+    @app.post("/api/v1/conversations")
+    def create_conversation(body: ConversationCreate, auth: dict = Depends(require_csrf)):
+        try:
+            m = checked_snapshot(path)
+        except ValueError as e:
+            raise HTTPException(503, str(e))
+        avail_tickers = {d["ticker"] for d in m["documents"]}
+        avail_years = {d["fiscal_year"] for d in m["documents"]}
+        filing_scope = None
+        if body.filing_doc_id:
+            matches = [d for d in m.get("documents", []) if d.get("doc_id") == body.filing_doc_id]
+            if not matches:
+                raise HTTPException(404, f"Filing '{body.filing_doc_id}' not found in active snapshot.")
+            if len(matches) > 1:
+                raise HTTPException(409, f"Ambiguous filing identifier '{body.filing_doc_id}' in manifest.")
+            d = matches[0]
+            filing_scope = {
+                "doc_id": d["doc_id"],
+                "ticker": d["ticker"],
+                "company": d.get("company"),
+                "year": d["fiscal_year"],
+                "period_end": d.get("period_end"),
+                "source_url": d.get("source_url"),
+            }
+            req_tickers = [d["ticker"]]
+            req_years = [int(d["fiscal_year"])]
+        else:
+            req_tickers = [t.strip().upper() for t in body.tickers if t.strip().upper() in avail_tickers]
+            req_years = sorted({int(y) for y in body.fiscal_years if int(y) in avail_years})
+        conv = app_store.create_conversation(
+            user_id=auth["user"]["id"],
+            title=body.title,
+            snapshot_id=m["snapshot_id"],
+            snapshot_fingerprint=_snapshot_fingerprint(),
+            dataset_kind=m["kind"],
+            scope={"tickers": req_tickers, "fiscal_years": req_years},
+            filing_scope=filing_scope,
+        )
+        return _enrich_conversation(conv)
+
+    @app.get("/api/v1/conversations/{conversation_id}")
+    def get_conversation(conversation_id: str, auth: dict = Depends(require_user)):
+        if not _EVIDENCE_ID_RE.fullmatch(conversation_id):
+            raise HTTPException(400, "Invalid conversation identifier.")
+        conv = app_store.get_conversation(conversation_id, auth["user"]["id"])
+        if not conv:
+            raise HTTPException(404, "Conversation not found.")
+        return _enrich_conversation(conv)
+
+    @app.patch("/api/v1/conversations/{conversation_id}")
+    def update_conversation(conversation_id: str, body: ConversationUpdate, auth: dict = Depends(require_csrf)):
+        if not _EVIDENCE_ID_RE.fullmatch(conversation_id):
+            raise HTTPException(400, "Invalid conversation identifier.")
+        updated = app_store.update_conversation(conversation_id, auth["user"]["id"], body.title)
+        if not updated:
+            raise HTTPException(404, "Conversation not found.")
+        return _enrich_conversation(updated)
+
+    @app.delete("/api/v1/conversations/{conversation_id}")
+    def delete_conversation(conversation_id: str, auth: dict = Depends(require_csrf)):
+        if not _EVIDENCE_ID_RE.fullmatch(conversation_id):
+            raise HTTPException(400, "Invalid conversation identifier.")
+        if not app_store.delete_conversation(conversation_id, auth["user"]["id"]):
+            raise HTTPException(404, "Conversation not found.")
+        return {"deleted": True, "id": conversation_id}
+
+    @app.post("/api/v1/conversations/{conversation_id}/messages")
+    def send_conversation_message(
+        conversation_id: str,
+        body: ConversationMessageCreate,
+        auth: dict = Depends(require_csrf),
+    ):
+        if not _EVIDENCE_ID_RE.fullmatch(conversation_id):
+            raise HTTPException(400, "Invalid conversation identifier.")
+        uid = auth["user"]["id"]
+        conv = app_store.get_conversation(conversation_id, uid)
+        if not conv:
+            raise HTTPException(404, "Conversation not found.")
+        try:
+            m = checked_snapshot(path)
+        except ValueError as e:
+            raise HTTPException(503, str(e))
+        fp = _snapshot_fingerprint()
+        if conv.get("snapshot_fingerprint") != fp or conv.get("snapshot_id") != m["snapshot_id"]:
+            raise HTTPException(
+                409,
+                "This conversation belongs to a different or earlier snapshot. Start a new chat against the active snapshot.",
+            )
+        if body.client_turn_id:
+            existing_pair = app_store.get_message_pair_by_client_turn(conversation_id, uid, body.client_turn_id)
+            if existing_pair:
+                return _enrich_conversation(app_store.get_conversation(conversation_id, uid))
+
+        avail_tickers = {d["ticker"] for d in m["documents"]}
+        avail_years = {int(d["fiscal_year"]) for d in m["documents"]}
+        resolved = resolve_follow_up(
+            message=body.message,
+            last_context=conv.get("last_context"),
+            available_tickers=avail_tickers,
+            available_years=avail_years,
+            explicit_tickers=body.tickers,
+            explicit_years=body.fiscal_years,
+            filing_scope=conv.get("filing_scope"),
+        )
+
+        # Deterministic clarify/unsupported turns bypass LLM lock while keeping last valid context
+        if resolved.action in {"clarify", "unsupported"}:
+            status_val = "clarification_needed" if resolved.action == "clarify" else "unsupported"
+            res_payload = {
+                "request_id": None,
+                "status": status_val,
+                "intent": status_val,
+                "snapshot_id": m["snapshot_id"],
+                "dataset_kind": m["kind"],
+                "scope": {"tickers": resolved.tickers, "fiscal_years": resolved.fiscal_years},
+                "filing_scope": conv.get("filing_scope"),
+                "table": [],
+                "calculations": [],
+                "claims": [],
+                "risk_comparison": [],
+                "missing": [resolved.reason],
+                "limitations": [],
+                "citations": [],
+                "resolved_question": resolved.standalone_question,
+                "used_context": resolved.used_context,
+            }
+            new_title = body.message[:70] if not conv.get("messages") and conv["title"] == "New Research Chat" else None
+            updated = app_store.append_conversation_turns(
+                conversation_id=conversation_id,
+                user_id=uid,
+                user_content=body.message,
+                resolved_question=resolved.standalone_question,
+                assistant_content=resolved.reason,
+                scope=res_payload["scope"],
+                status=status_val,
+                request_id=None,
+                payload=res_payload,
+                new_context=None,
+                client_turn_id=body.client_turn_id,
+                new_title=new_title,
+            )
+            return _enrich_conversation(updated)
+
+        if not lock.acquire(blocking=False):
+            raise HTTPException(429, "An analysis is already running. Try again shortly.")
+        try:
+            if resolved.action == "filing_query" and conv.get("filing_scope"):
+                fq = FilingQuery(
+                    doc_id=conv["filing_scope"]["doc_id"],
+                    question=resolved.standalone_question,
+                    mode=body.mode,
+                )
+                result = engine().query_filing(fq)
+            else:
+                q_obj = Query(
+                    question=resolved.standalone_question,
+                    tickers=resolved.tickers,
+                    fiscal_years=resolved.fiscal_years,
+                    mode=body.mode,
+                )
+                result = engine().query(q_obj)
+        except KeyError as e:
+            raise HTTPException(404, str(e))
+        except ValueError as e:
+            raise HTTPException(409, str(e))
+        except FileNotFoundError as e:
+            raise HTTPException(503, str(e))
+        except Exception as e:
+            logger.exception("Conversation message execution failed")
+            raise HTTPException(503, f"Analysis failed ({type(e).__name__}). Check server console and setup.")
+        finally:
+            lock.release()
+
+        enriched_res = {
+            **result,
+            "resolved_question": resolved.standalone_question,
+            "used_context": resolved.used_context,
+        }
+        _cache_result(enriched_res, uid, resolved.standalone_question)
+        new_ctx = updated_context_from_result(conv.get("last_context"), resolved, result)
+        summary_text = build_turn_summary(result)
+        new_title = body.message[:70] if not conv.get("messages") and conv["title"] == "New Research Chat" else None
+        updated = app_store.append_conversation_turns(
+            conversation_id=conversation_id,
+            user_id=uid,
+            user_content=body.message,
+            resolved_question=resolved.standalone_question,
+            assistant_content=summary_text,
+            scope=result.get("scope"),
+            status=result.get("status", "answered"),
+            request_id=result.get("request_id"),
+            payload=enriched_res,
+            new_context=new_ctx,
+            client_turn_id=body.client_turn_id,
+            new_title=new_title,
+        )
+        return _enrich_conversation(updated)
+
+    @app.get("/api/v1/watchlists")
+    def get_watchlists(auth: dict = Depends(require_user)):
+        try:
+            m = checked_snapshot(path)
+            avail_tickers = {d["ticker"] for d in m["documents"]}
+            avail_years = {d["fiscal_year"] for d in m["documents"]}
+            snap_id = m["snapshot_id"]
+        except ValueError as e:
+            raise HTTPException(503, str(e))
+        items = app_store.list_watchlists(auth["user"]["id"])
+        annotated = []
+        for w in items:
+            missing_tickers = [t for t in w["tickers"] if t not in avail_tickers]
+            missing_years = [y for y in w["fiscal_years"] if y not in avail_years]
+            annotated.append(
+                {
+                    **w,
+                    "active_snapshot": snap_id,
+                    "compatible": not missing_tickers and not missing_years,
+                    "missing_tickers": missing_tickers,
+                    "missing_years": missing_years,
+                }
+            )
+        return {"snapshot": snap_id, "watchlists": annotated}
+
+    @app.post("/api/v1/watchlists")
+    def create_watchlist(body: WatchlistCreate, auth: dict = Depends(require_csrf)):
+        try:
+            m = checked_snapshot(path)
+        except ValueError as e:
+            raise HTTPException(503, str(e))
+        avail_tickers = {d["ticker"] for d in m["documents"]}
+        avail_years = {d["fiscal_year"] for d in m["documents"]}
+        req_tickers = list(dict.fromkeys(t.strip().upper() for t in body.tickers if t.strip()))
+        req_years = sorted(set(body.fiscal_years))
+        if not req_tickers or not set(req_tickers) <= avail_tickers:
+            raise HTTPException(400, f"Invalid watchlist tickers. Available: {', '.join(sorted(avail_tickers))}")
+        if not req_years or not set(req_years) <= avail_years:
+            raise HTTPException(400, f"Invalid fiscal years. Available: {', '.join(map(str, sorted(avail_years)))}")
+        created = app_store.create_watchlist(body.name, req_tickers, req_years, m["snapshot_id"], user_id=auth["user"]["id"])
+        return {**created, "active_snapshot": m["snapshot_id"], "compatible": True, "missing_tickers": [], "missing_years": []}
+
+    @app.delete("/api/v1/watchlists/{watchlist_id}")
+    def delete_watchlist(watchlist_id: str, auth: dict = Depends(require_csrf)):
+        if not _EVIDENCE_ID_RE.fullmatch(watchlist_id):
+            raise HTTPException(400, "Invalid watchlist identifier.")
+        if not app_store.delete_watchlist(watchlist_id, auth["user"]["id"]):
+            raise HTTPException(404, "Watchlist not found.")
+        return {"deleted": True, "id": watchlist_id}
+
+    def _enrich_memo(memo: dict) -> dict:
+        fp = _snapshot_fingerprint()
+        return {
+            **memo,
+            "is_historical_snapshot": memo.get("snapshot_fingerprint") != fp,
+            "citations": deduplicate_citations(memo.get("items", [])),
+        }
+
+    @app.get("/api/v1/memos")
+    def list_memos(auth: dict = Depends(require_user)):
+        fp = _snapshot_fingerprint()
+        memos = app_store.list_memos(auth["user"]["id"])
+        return {
+            "active_snapshot": path.name,
+            "active_fingerprint": fp,
+            "memos": [
+                {**m, "is_historical_snapshot": m.get("snapshot_fingerprint") != fp}
+                for m in memos
+            ],
+        }
+
+    @app.post("/api/v1/memos")
+    def create_memo(body: MemoCreate, auth: dict = Depends(require_csrf)):
+        uid = auth["user"]["id"]
+        try:
+            m = checked_snapshot(path)
+            tickers, years, metrics = validate_memo_scope(
+                body.template, body.tickers, body.fiscal_years, body.metrics, m
+            )
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+
+        fp = _snapshot_fingerprint()
+        scope = {
+            "tickers": tickers,
+            "fiscal_years": years,
+            "metrics": metrics,
+            "period_ends": period_ends_for_scope(m, tickers, years),
+        }
+        analytics_payload = build_analytics_payload(path, m, tickers, years, metrics)
+
+        initial_query_payload = None
+        if body.source_request_id:
+            try:
+                initial_query_payload = build_verified_query_payload(
+                    app_store,
+                    body.source_request_id,
+                    m["snapshot_id"],
+                    fp,
+                    m["kind"],
+                    scope,
+                    user_id=uid,
+                )
+            except KeyError as e:
+                raise HTTPException(404, str(e))
+            except ValueError as e:
+                raise HTTPException(400, str(e))
+
+        memo = app_store.create_memo(
+            title=body.title,
+            template=body.template,
+            snapshot_id=m["snapshot_id"],
+            snapshot_fingerprint=fp,
+            dataset_kind=m["kind"],
+            scope=scope,
+            notes=body.notes,
+            tags=body.tags,
+            user_id=uid,
+        )
+        app_store.add_memo_item(memo["id"], "analytics_snapshot", None, analytics_payload, user_id=uid)
+        if initial_query_payload is not None:
+            app_store.add_memo_item(memo["id"], "query_result", body.source_request_id, initial_query_payload, user_id=uid)
+
+        return _enrich_memo(app_store.get_memo(memo["id"], user_id=uid))
+
+    @app.get("/api/v1/memos/{memo_id}")
+    def get_memo(memo_id: str, auth: dict = Depends(require_user)):
+        if not _EVIDENCE_ID_RE.fullmatch(memo_id):
+            raise HTTPException(400, "Invalid memo identifier.")
+        memo = app_store.get_memo(memo_id, user_id=auth["user"]["id"])
+        if not memo:
+            raise HTTPException(404, "Research memo not found.")
+        return _enrich_memo(memo)
+
+    @app.patch("/api/v1/memos/{memo_id}")
+    def update_memo(memo_id: str, body: MemoUpdate, auth: dict = Depends(require_csrf)):
+        if not _EVIDENCE_ID_RE.fullmatch(memo_id):
+            raise HTTPException(400, "Invalid memo identifier.")
+        updated = app_store.update_memo(memo_id, auth["user"]["id"], title=body.title, notes=body.notes, tags=body.tags)
+        if not updated:
+            raise HTTPException(404, "Research memo not found.")
+        return _enrich_memo(updated)
+
+    @app.post("/api/v1/memos/{memo_id}/items")
+    def attach_memo_item(memo_id: str, body: MemoAttachItem, auth: dict = Depends(require_csrf)):
+        if not _EVIDENCE_ID_RE.fullmatch(memo_id):
+            raise HTTPException(400, "Invalid memo identifier.")
+        uid = auth["user"]["id"]
+        memo = app_store.get_memo(memo_id, user_id=uid)
+        if not memo:
+            raise HTTPException(404, "Research memo not found.")
+        try:
+            m = checked_snapshot(path)
+        except ValueError as e:
+            raise HTTPException(503, str(e))
+        fp = _snapshot_fingerprint()
+        if memo["snapshot_id"] != m["snapshot_id"] or memo["snapshot_fingerprint"] != fp or memo["dataset_kind"] != m["kind"]:
+            raise HTTPException(409, "Memo belongs to an earlier or different snapshot and cannot be mixed with current snapshot evidence.")
+
+        scope = memo["scope"]
+        if body.item_type == "analytics_snapshot":
+            req_metrics = body.metrics or scope.get("metrics", [])
+            if not set(req_metrics) <= ALL_METRICS:
+                raise HTTPException(400, "Unsupported metric requested.")
+            payload = build_analytics_payload(path, m, scope["tickers"], scope["fiscal_years"], req_metrics)
+            app_store.add_memo_item(memo_id, "analytics_snapshot", None, payload, user_id=uid)
+        elif body.item_type == "query_result":
+            if not body.source_request_id:
+                raise HTTPException(400, "source_request_id is required to attach a query result.")
+            try:
+                payload = build_verified_query_payload(
+                    app_store, body.source_request_id, m["snapshot_id"], fp, m["kind"], scope, user_id=uid
+                )
+            except KeyError as e:
+                raise HTTPException(404, str(e))
+            except ValueError as e:
+                raise HTTPException(400, str(e))
+            app_store.add_memo_item(memo_id, "query_result", body.source_request_id, payload, user_id=uid)
+        elif body.item_type == "screening_result":
+            if not body.source_request_id:
+                raise HTTPException(400, "source_request_id is required to attach a screening result.")
+            try:
+                payload = build_verified_screening_payload(
+                    app_store, body.source_request_id, m["snapshot_id"], fp, m["kind"], scope, user_id=uid
+                )
+            except KeyError as e:
+                raise HTTPException(404, str(e))
+            except ValueError as e:
+                raise HTTPException(400, str(e))
+            app_store.add_memo_item(memo_id, "screening_result", body.source_request_id, payload, user_id=uid)
+
+        return _enrich_memo(app_store.get_memo(memo_id, user_id=uid))
+
+    @app.delete("/api/v1/memos/{memo_id}/items/{item_id}")
+    def delete_memo_item(memo_id: str, item_id: str, auth: dict = Depends(require_csrf)):
+        if not _EVIDENCE_ID_RE.fullmatch(memo_id) or not _EVIDENCE_ID_RE.fullmatch(item_id):
+            raise HTTPException(400, "Invalid identifier.")
+        uid = auth["user"]["id"]
+        if not app_store.delete_memo_item(memo_id, item_id, uid):
+            raise HTTPException(404, "Memo item not found.")
+        return _enrich_memo(app_store.get_memo(memo_id, user_id=uid))
+
+    @app.delete("/api/v1/memos/{memo_id}")
+    def delete_memo(memo_id: str, auth: dict = Depends(require_csrf)):
+        if not _EVIDENCE_ID_RE.fullmatch(memo_id):
+            raise HTTPException(400, "Invalid memo identifier.")
+        if not app_store.delete_memo(memo_id, auth["user"]["id"]):
+            raise HTTPException(404, "Research memo not found.")
+        return {"deleted": True, "id": memo_id}
+
+    @app.get("/api/v1/memos/{memo_id}/export.md")
+    def export_memo_markdown(memo_id: str, auth: dict = Depends(require_user)):
+        if not _EVIDENCE_ID_RE.fullmatch(memo_id):
+            raise HTTPException(400, "Invalid memo identifier.")
+        memo = app_store.get_memo(memo_id, user_id=auth["user"]["id"])
+        if not memo:
+            raise HTTPException(404, "Research memo not found.")
+        md = render_memo_markdown(memo)
+        return Response(
+            content=md.encode("utf-8"),
+            media_type="text/markdown; charset=utf-8",
+            headers={"Content-Disposition": f'attachment; filename="finsight-memo-{memo_id}.md"'},
+        )
+
+    @app.get("/api/v1/screening/rules")
+    def screening_rules(auth: dict = Depends(require_user)):
+        try:
+            cfg = load_risk_rules()
+        except (FileNotFoundError, ValueError) as e:
+            raise HTTPException(503, str(e))
+        return {"rule_version": cfg["rule_version"], "rules": cfg["rules"]}
+
+    @app.post("/api/v1/screening/numeric")
+    def run_numeric_screening(body: NumericScreenRequest, auth: dict = Depends(require_csrf)):
+        try:
+            m = checked_snapshot(path)
+            res = screen_numeric(
+                path,
+                m,
+                body.tickers,
+                body.fiscal_year,
+                check_ids=body.check_ids or None,
+                thresholds=body.thresholds or None,
+            )
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+        except FileNotFoundError as e:
+            raise HTTPException(503, str(e))
+        fp = _snapshot_fingerprint()
+        app_store.cache_screening_result(res["screening_id"], m["snapshot_id"], fp, m["kind"], res, user_id=auth["user"]["id"])
+        return res
+
+    @app.post("/api/v1/screening/disclosure")
+    def run_disclosure_screening(body: DisclosureScreenRequest, auth: dict = Depends(require_csrf)):
+        try:
+            m = checked_snapshot(path)
+        except ValueError as e:
+            raise HTTPException(503, str(e))
+        if not lock.acquire(blocking=False):
+            raise HTTPException(429, "An analysis is already running. Try again shortly.")
+        try:
+            res = screen_disclosure(engine(), m, body.tickers, body.fiscal_year, body.check_id)
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+        except FileNotFoundError as e:
+            raise HTTPException(503, str(e))
+        finally:
+            lock.release()
+        fp = _snapshot_fingerprint()
+        app_store.cache_screening_result(res["screening_id"], m["snapshot_id"], fp, m["kind"], res, user_id=auth["user"]["id"])
+        return res
+
     @app.get("/api/v1/evidence/{evidence_id}")
-    def evidence_context(evidence_id: str):
+    def evidence_context(evidence_id: str, auth: dict = Depends(require_user)):
         if not _EVIDENCE_ID_RE.fullmatch(evidence_id):
             raise HTTPException(400, "Invalid evidence identifier.")
         try:
@@ -461,7 +1142,7 @@ def create_app(snapshot=None, home=None, backend=None, reranker=None, static_dir
         raise HTTPException(404, "Evidence record not found in active snapshot.")
 
     @app.get("/api/v1/evaluations")
-    def evaluations(report_id: str | None = FastAPIQuery(default=None)):
+    def evaluations(report_id: str | None = FastAPIQuery(default=None), auth: dict = Depends(require_user)):
         try:
             m = checked_snapshot(path)
             snapshot_name = m["snapshot_id"]
@@ -470,24 +1151,31 @@ def create_app(snapshot=None, home=None, backend=None, reranker=None, static_dir
             snapshot_name = path.name
             snapshot_kind = "unknown"
 
-        default_path, answer_reports, routing_reports = _discover_reports(snapshot_name, snapshot_kind)
+        default_path, answer_reports, routing_reports, report_paths = _discover_reports(snapshot_name, snapshot_kind)
         env_report = os.getenv("FINSIGHT_EVAL_REPORT")
 
         chosen_path: Path | None = None
+        chosen_id: str | None = None
         if report_id:
-            if any(r["id"] == report_id for r in answer_reports):
-                chosen_path = Path(os.getenv("FINSIGHT_REPORTS_DIR", "reports")) / report_id / "metrics.json"
+            if report_id in report_paths:
+                chosen_path = report_paths[report_id]
+                chosen_id = report_id
             else:
                 raise HTTPException(404, "Requested evaluation report not found.")
         elif env_report:
             chosen_path = Path(env_report)
+            chosen_id = chosen_path.parent.name if chosen_path.name == "metrics.json" else chosen_path.stem
         else:
             chosen_path = default_path
+            if chosen_path:
+                chosen_id = next((k for k, v in report_paths.items() if v == chosen_path), chosen_path.stem)
 
         if not chosen_path:
             return {
                 "available": False,
-                "message": "Run evaluation and set FINSIGHT_EVAL_REPORT to metrics.json.",
+                "active_snapshot": snapshot_name,
+                "active_kind": snapshot_kind,
+                "message": "No matching evaluation report found for the active snapshot. Run finsight evaluate.",
                 "history": answer_reports,
                 "routing_benchmarks": routing_reports,
             }
@@ -499,21 +1187,31 @@ def create_app(snapshot=None, home=None, backend=None, reranker=None, static_dir
             if config.get("evaluation_type") == "routing_only":
                 return {
                     "available": False,
+                    "active_snapshot": snapshot_name,
+                    "active_kind": snapshot_kind,
                     "message": "Routing-only results are separate. Select a full answer-evaluation report.",
                     "history": answer_reports,
                     "routing_benchmarks": routing_reports,
                 }
+            failure_path = chosen_path.parent / "failure_analysis.md"
+            failure_text = failure_path.read_text(encoding="utf-8") if failure_path.is_file() else ""
             return {
                 "available": True,
-                "report_id": chosen_path.parent.name if chosen_path.name == "metrics.json" else chosen_path.stem,
+                "active_snapshot": snapshot_name,
+                "active_kind": snapshot_kind,
+                "snapshot_match": config.get("snapshot") == snapshot_name and config.get("dataset_kind") == snapshot_kind,
+                "report_id": chosen_id or chosen_path.stem,
                 "metrics": load(chosen_path),
                 "config": config,
+                "failure_analysis": failure_text,
                 "history": answer_reports,
                 "routing_benchmarks": routing_reports,
             }
         except (ValueError, OSError):
             return {
                 "available": False,
+                "active_snapshot": snapshot_name,
+                "active_kind": snapshot_kind,
                 "message": "Evaluation report unavailable.",
                 "history": answer_reports,
                 "routing_benchmarks": routing_reports,
