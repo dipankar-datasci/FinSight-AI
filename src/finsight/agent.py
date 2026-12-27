@@ -27,7 +27,9 @@ from .query_understanding import (
     SemanticMapper,
     route,
     scope_issue,
+    unsupported_numeric_operation,
     unsupported_reason,
+    unresolved_subrequest,
 )
 from .retrieval import Retriever
 from .schemas import FilingQuery, Plan, Query, QuoteSelection
@@ -272,10 +274,13 @@ class Engine:
         semantic = self.query_router == "semantic" and q.mode == "agentic"
         locked_doc_id = s.get("doc_id")
         locked_doc = s.get("filing_doc")
+        reason = unsupported_reason(q.question)
+        if reason:
+            return {"stop": "unsupported", "missing": [reason]}
+        subrequest_issue = unresolved_subrequest(q.question)
+        if subrequest_issue:
+            return {"stop": "clarification_needed", "missing": [subrequest_issue]}
         if semantic:
-            reason = unsupported_reason(q.question)
-            if reason:
-                return {"stop": "unsupported", "missing": [reason]}
             outside = scope_issue(q.question, self.manifest, self.company_aliases)
             if outside:
                 return {"stop": "insufficient_evidence", "missing": [outside]}
@@ -303,6 +308,14 @@ class Engine:
             absent = [f"{t} FY{y}" for t in ts for y in ys if (t, y) not in pairs]
             if absent:
                 return {"stop": "insufficient_evidence", "missing": ["Missing filings: " + ", ".join(absent)]}
+        operation_issue = unsupported_numeric_operation(
+            q.question, len(ts) * len(ys)
+        )
+        if operation_issue:
+            return {
+                "stop": "clarification_needed",
+                "missing": [operation_issue],
+            }
         return {"tickers": ts, "years": ys}
 
     def _structured(self, schema, system, payload):

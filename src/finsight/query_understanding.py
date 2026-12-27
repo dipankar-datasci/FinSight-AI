@@ -499,9 +499,96 @@ class SemanticMapper:
         }, ""
 
 
+_REQUEST_SEPARATOR = re.compile(
+    r"[?;\n]+|\b(?:and(?:\s+also)?|also|as well as)\s+"
+    r"(?=(?:what|which|who|where|when|why|how|write|create|tell|give|"
+    r"solve|explain|describe|summarize|list|calculate|show)\b)",
+    re.I,
+)
+
+_CLEAR_OUTSIDE_REQUEST = re.compile(
+    r"^(?:please\s+)?(?:"
+    r"(?:what|which)\s+(?:is|was)\s+(?:the\s+)?capital(?:\s+city)?\s+of\b|"
+    r"(?:what(?:'s| is)|tell me)\s+(?:the\s+)?weather(?:\s+forecast)?\s+(?:today|tomorrow|in|for)\b|"
+    r"(?:write|create|tell)(?:\s+me)?\s+(?:a|an|one)\s+"
+    r"(?:poem|haiku|bedtime story|joke|song|short story)\b|"
+    r"(?:write|create)\s+(?:a|an|some)\s+(?:python|javascript|java|html)\s+(?:code|program|script|function)\b|"
+    r"(?:solve|explain)\s+(?:the\s+)?(?:quadratic formula|algebra equation)\b"
+    r")",
+    re.I,
+)
+
+
+def _independent_requests(question: str) -> list[str]:
+    """Identify explicit additional requests without splitting lists of companies or metrics."""
+    return [
+        part.strip(" ,.")
+        for part in _REQUEST_SEPARATOR.split(question)
+        if part.strip(" ,.")
+    ]
+
+
 def unsupported_reason(question: str) -> str:
     if LIVE_OR_FORECAST.search(question):
         return "FinSight uses historical filings only; live prices, forecasts and investment recommendations are unavailable."
+    if any(_CLEAR_OUTSIDE_REQUEST.search(part) for part in _independent_requests(question)):
+        return (
+            "FinSight supports historical corporate financial and filing-disclosure research only. "
+            "Please ask the financial question separately from unrelated requests."
+        )
+    return ""
+
+
+def unresolved_subrequest(question: str) -> str:
+    """Request clarification when an additional explicit task cannot be recognized safely."""
+    parts = _independent_requests(question)
+    if len(parts) < 2:
+        return ""
+    recognized = [
+        bool(
+            metric_mentions(part)
+            or DOMAIN_HINT.search(part)
+            or NARRATIVE.search(part)
+            or NOT_INDEXED.search(part)
+            or re.search(r"\bdisclos\w*", part, re.I)
+        )
+        for part in parts
+    ]
+    if not all(recognized):
+        return (
+            "One part of this question could not be identified as supported financial or filing research. "
+            "Please ask each question separately."
+        )
+    return ""
+
+
+def unsupported_numeric_operation(question: str, scope_size: int) -> str:
+    """Prevent fact-table lookup from masquerading as an unimplemented calculation."""
+    if not metric_mentions(question):
+        return ""
+
+    aggregate = re.search(
+        r"\b(?:sum|average|mean|aggregate)\b", question, re.I
+    )
+    combined = scope_size > 1 and re.search(
+        r"\bcombined\b|\btotal\b.{0,60}\b(?:across|together)\b",
+        question,
+        re.I,
+    )
+    comparison = re.search(
+        r"\b(?:how much (?:more|less|higher|lower)|by how much|"
+        r"difference (?:between|in)|(?:higher|lower|greater|less|more) than)\b|"
+        r"\b(?:which|who)\b.{0,100}\b(?:highest|lowest|higher|lower|most|least|more|less)\b|"
+        r"^\s*(?:did|does|was|were|is|are|has|have)\b.{0,150}"
+        r"\b(?:higher|lower|greater|less|more|exceed\w*|surpass\w*)\b",
+        question,
+        re.I,
+    )
+    if aggregate or combined or comparison:
+        return (
+            "This calculation or comparison conclusion is not supported yet. "
+            "Ask to compare the individual reported metrics for the selected companies and fiscal years."
+        )
     return ""
 
 

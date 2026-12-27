@@ -20,6 +20,8 @@ from .query_understanding import (
     SUB_UNIT,
     metric_mentions,
     unsupported_reason,
+    unresolved_subrequest,
+    unsupported_numeric_operation,
 )
 
 _YEAR_RE = re.compile(r"\b(?:fy\s*)?(20\d{2})\b", re.I)
@@ -182,6 +184,28 @@ def resolve_follow_up(
             topic_hint="",
             reason=unsup,
         )
+    operation_tickers = msg_tickers or ctx_tickers or [
+        t for t in (explicit_tickers or []) if t in available_tickers
+    ]
+    operation_years = msg_years or ctx_years or [
+        y for y in (explicit_years or []) if y in available_years
+    ]
+    operation_question = msg
+    if not msg_metrics and not msg_topic and ctx_metrics:
+        operation_question += " " + " ".join(_METRIC_PHRASE[m] for m in ctx_metrics)
+    issue = unresolved_subrequest(msg) or unsupported_numeric_operation(
+        operation_question, len(operation_tickers) * len(operation_years)
+    )
+    if issue:
+        return ResolvedTurn(
+            action="clarify",
+            standalone_question=msg,
+            tickers=operation_tickers,
+            fiscal_years=operation_years,
+            metrics_hint=[],
+            topic_hint="",
+            reason=issue,
+        )
     if SUB_ANNUAL.search(msg):
         return ResolvedTurn(
             action="clarify",
@@ -324,7 +348,7 @@ def resolve_follow_up(
             )
         return ResolvedTurn(
             action="query",
-            standalone_question=_compose_question(ctx_tickers, target_years, resolved_metrics, resolved_topic),
+            standalone_question=msg if msg_metrics or msg_topic else _compose_question(ctx_tickers, target_years, resolved_metrics, resolved_topic),
             tickers=ctx_tickers,
             fiscal_years=target_years,
             metrics_hint=resolved_metrics,
@@ -405,7 +429,7 @@ def resolve_follow_up(
         target_years = msg_years or ctx_years or ([max(available_years)] if available_years else [])
         return ResolvedTurn(
             action="query",
-            standalone_question=_compose_question(target_tickers, target_years, msg_metrics, msg_topic),
+            standalone_question=msg,
             tickers=target_tickers,
             fiscal_years=target_years,
             metrics_hint=msg_metrics,
