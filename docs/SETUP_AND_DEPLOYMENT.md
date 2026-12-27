@@ -37,6 +37,7 @@ Copy-Item .env.example .env
 | `FINSIGHT_SNAPSHOT` | `demo` | Active snapshot (`demo`, `sec_fy22_24`, or `sec_five_fy22_24`) |
 | `FINSIGHT_APP_DB` | `app_data/finsight.sqlite` | Separate writable SQLite DB for users, sessions, chats, watchlists, memos, and provenance cache |
 | `FINSIGHT_ALLOW_REGISTRATION` | `1` | Allow self-service signup (`0` disables open registration on remote demos) |
+| `FINSIGHT_ALLOW_GUEST` | `0` | Enable isolated temporary guest workspaces for an intentional demo |
 | `FINSIGHT_COOKIE_SECURE` | *(auto)* | Set `true` behind HTTPS reverse proxy; leave empty for local loopback HTTP |
 | `FINSIGHT_DEMO_EMAIL` | *(empty)* | Optional env-provisioned demo account email (never hardcode passwords in Git) |
 | `FINSIGHT_DEMO_PASSWORD` | *(empty)* | Password for optional env-provisioned demo account (`>= 8` characters) |
@@ -87,4 +88,28 @@ For real SEC snapshots (`sec_five_fy22_24`), build with `INSTALL_ML=true`, bind-
 
 `GET /live` checks process liveness. `GET /health` returns HTTP 503 if required artifacts, metadata, risk rules or configured ML dependencies are missing/invalid. It does not load models or perform full integrity verification; run `finsight validate` and a smoke query separately. API disk trace logging is disabled by default; if needed, configure a private writable directory outside the dataset using `FINSIGHT_TRACE_DIR` (or `FINSIGHT_DOCKER_TRACE_DIR` in Compose). Trace files can contain research questions.
 
-> **Status note:** The Docker runtime must still be verified with an actual container build and smoke test. Default serving binds to `127.0.0.1` loopback; protect non-local deployments behind HTTPS/authentication.
+> Validate each deployment with a fresh container build and smoke test. Default Compose serving binds to `127.0.0.1` loopback (host port configurable via `FINSIGHT_DOCKER_PORT`); protect non-local deployments behind HTTPS/authentication.
+
+
+### Optional recruiter guest access
+
+For local smoke testing, enable `FINSIGHT_ALLOW_GUEST=1` and set
+`FINSIGHT_ALLOW_REGISTRATION=0`. The login screen offers **Explore as Guest**
+without email or password. Each browser session owns its own temporary
+conversations, watchlists, memos and cached research. Existing registered users
+retain their accounts.
+
+Guest sessions expire after two hours (absolute; activity does not extend them).
+Each allows 60 authenticated state-changing/research request attempts, excluding
+logout. Failed attempts that pass authentication and CSRF may also count. Reads
+and exports remain available until expiration. At most 20 guest accounts may
+be issued within their overlapping session lifetimes, even after logout or
+application restart. Expired guest-owned data is removed on application startup
+or a subsequent guest-session creation, after a one-hour grace period; it is
+not an immediate deletion guarantee. Do not enter personal or confidential data.
+
+For a public deployment use HTTPS, secure cookies, an isolated demo database,
+disabled open registration, and no disk traces. Guest quotas limit the
+workload but do not replace ingress rate limits, request-size limits,
+monitoring, or stronger abuse prevention. Do not expose the local Compose
+service directly to the internet.

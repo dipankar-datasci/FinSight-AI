@@ -24,6 +24,10 @@ from .app_store import AppStore
 from .auth import (
     CSRF_HEADER_NAME,
     AuthThrottle,
+    GUEST_WRITE_LIMIT,
+    cleanup_guests,
+    guest_enabled,
+    issue_guest_session,
     check_json_content_type,
     check_trusted_origin,
     clear_session_cookie,
@@ -276,6 +280,7 @@ def create_app(snapshot=None, home=None, backend=None, reranker=None, static_dir
     else:
         db_path = Path("app_data/finsight.sqlite")
     app_store = AppStore(db_path)
+    cleanup_guests(app_store)
     provision_optional_demo_user(app_store)
     auth_throttle = AuthThrottle()
 
@@ -305,6 +310,11 @@ def create_app(snapshot=None, home=None, backend=None, reranker=None, static_dir
         header = request.headers.get(CSRF_HEADER_NAME, "")
         if not header or not secrets.compare_digest(header, auth["csrf_token"]):
             raise HTTPException(403, "Invalid or missing CSRF token.")
+        if auth["user"].get("is_guest") and request.url.path != "/api/v1/auth/logout":
+            if request.url.path == "/api/v1/auth/profile":
+                raise HTTPException(403, "Guest profiles cannot be edited.")
+            if not app_store.consume_guest_request(auth["user"]["id"], GUEST_WRITE_LIMIT):
+                raise HTTPException(429, "Guest action limit reached. You can still view and export existing research.")
         return auth
 
     # Snapshots are immutable inputs. API disk traces are opt-in and may
@@ -450,7 +460,22 @@ def create_app(snapshot=None, home=None, backend=None, reranker=None, static_dir
 
     @app.get("/api/v1/auth/config")
     def auth_config():
-        return {"registration_enabled": registration_enabled()}
+        return {"registration_enabled": registration_enabled(), "guest_enabled": guest_enabled(),
+                "guest_write_limit": GUEST_WRITE_LIMIT}
+
+    @app.post("/api/v1/auth/guest")
+    def auth_guest(request: Request, response: Response):
+        check_trusted_origin(request, origins)
+        check_json_content_type(request)
+        if not guest_enabled():
+            raise HTTPException(403, "Guest access is disabled.")
+        existing = resolve_session(app_store, request)
+        if existing:
+            # A valid session cannot use this endpoint to reset its quota or owner.
+            return {"user": existing["user"], "csrf_token": existing["csrf_token"]}
+        user, token, csrf_token = issue_guest_session(app_store)
+        set_session_cookie(response, request, token, guest=True)
+        return {"user": user, "csrf_token": csrf_token}
 
     @app.post("/api/v1/auth/register")
     def auth_register(body: AuthRegister, request: Request, response: Response):
@@ -463,6 +488,8 @@ def create_app(snapshot=None, home=None, backend=None, reranker=None, static_dir
             validate_password(body.password)
         except ValueError as e:
             raise HTTPException(400, str(e))
+        if norm_email.endswith("@guest.invalid"):
+            raise HTTPException(400, "This email domain is reserved for temporary guest sessions.")
         if app_store.get_user_by_email(norm_email):
             raise HTTPException(409, "An account with this email already exists.")
         user = app_store.create_user(norm_email, body.display_name, hash_password(body.password))
@@ -480,7 +507,7 @@ def create_app(snapshot=None, home=None, backend=None, reranker=None, static_dir
         auth_throttle.check(throttle_key)
 
         user_row = app_store.get_user_by_email(norm_email)
-        if not user_row or not verify_password(user_row["password_hash"], body.password):
+        if not user_row or user_row["guest_expires_at"] is not None or not verify_password(user_row["password_hash"], body.password):
             auth_throttle.record_failure(throttle_key)
             raise HTTPException(401, "Invalid email or password.")
 
@@ -490,6 +517,7 @@ def create_app(snapshot=None, home=None, backend=None, reranker=None, static_dir
         user_public = {
             "id": user_row["id"],
             "email": user_row["email"],
+            "is_guest": False,
             "display_name": user_row["display_name"],
             "created_at": user_row["created_at"],
         }

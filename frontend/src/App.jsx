@@ -79,7 +79,8 @@ export default function App() {
   const [theme, setTheme] = useState(getInitialTheme);
   const [authReady, setAuthReady] = useState(false);
   const [user, setUser] = useState(null);
-  const [registrationEnabled, setRegistrationEnabled] = useState(true);
+  const [registrationEnabled, setRegistrationEnabled] = useState(false);
+  const [guestEnabled, setGuestEnabled] = useState(false);
   const [authEpoch, setAuthEpoch] = useState(0);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [editingName, setEditingName] = useState("");
@@ -143,10 +144,11 @@ export default function App() {
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([getAuthConfig().catch(() => ({ registration_enabled: true })), getMe().catch(() => null)])
+    Promise.all([getAuthConfig().catch(() => ({ registration_enabled: false, guest_enabled: false })), getMe().catch(() => null)])
       .then(([cfg, me]) => {
         if (cancelled) return;
         setRegistrationEnabled(Boolean(cfg?.registration_enabled));
+        setGuestEnabled(Boolean(cfg?.guest_enabled));
         if (me?.user) {
           setCsrfToken(me.csrf_token);
           setUser(me.user);
@@ -288,6 +290,7 @@ export default function App() {
     return (
       <LoginPage
         registrationEnabled={registrationEnabled}
+        guestEnabled={guestEnabled}
         theme={theme}
         onToggleTheme={toggleTheme}
         onAuthenticated={handleAuthenticated}
@@ -370,9 +373,9 @@ export default function App() {
                   <div className="profile-popover">
                     <div className="profile-meta">
                       <strong>{user.display_name}</strong>
-                      <span className="muted-copy">{user.email}</span>
+                      <span className="muted-copy">{user.is_guest ? "Temporary guest workspace" : user.email}</span>
                     </div>
-                    <form onSubmit={handleSaveProfileName} className="inline-pills">
+                    {!user.is_guest && <form onSubmit={handleSaveProfileName} className="inline-pills">
                       <input
                         type="text"
                         className="text-input"
@@ -381,7 +384,7 @@ export default function App() {
                         placeholder="Display name"
                       />
                       <button type="submit" className="btn btn-secondary btn-sm">Save</button>
-                    </form>
+                    </form>}
                     {profileMsg && <span className="muted-copy">{profileMsg}</span>}
                     <button type="button" className="btn btn-secondary btn-sm" onClick={toggleTheme}>
                       {theme === "dark" ? <Sun size={13} /> : <Moon size={13} />}
@@ -399,6 +402,11 @@ export default function App() {
         </header>
 
         <main className="main-container">
+          {user.is_guest && (
+            <div className="alert alert-info no-print" style={{ marginBottom: "12px" }} role="status">
+              <strong>Guest workspace:</strong> Expires at {new Date(user.guest_expires_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}. Up to 60 write or research actions. Export anything you want to keep; do not enter confidential information.
+            </div>
+          )}
           {universe && (
             <div className={`alert no-print ${universe.kind === "sec" ? "alert-info" : "alert-warning"}`} style={{ marginBottom: "12px" }} role="status">
               <strong>{datasetLabel(universe.kind)}:</strong> {datasetNotice(universe.kind)}

@@ -42,7 +42,8 @@ sequenceDiagram
 |---|---|---|---|
 | `GET` | `/live` | Process liveness, independent of dataset availability (public) | — |
 | `GET` | `/health` | Lightweight readiness checks: artifact metadata, risk rules and configured ML dependencies (public; HTTP 503 when incomplete). Engine loading remains lazy. | — |
-| `GET` | `/api/v1/auth/config` | Returns whether self-service registration is enabled (`registration_enabled`) | — |
+| `GET` | `/api/v1/auth/config` | Returns registration and guest availability plus the guest write limit | — |
+| `POST` | `/api/v1/auth/guest` | Opt-in, isolated two-hour temporary workspace; JSON body, session cookie and CSRF token; existing valid session is reused | `403`, `415`, `429` |
 | `POST` | `/api/v1/auth/register` | **F10**: Validate email/name/password, Argon2id hash, create account + session cookie + CSRF token | `400`, `403`, `409`, `415`, `422` |
 | `POST` | `/api/v1/auth/login` | **F10**: Throttled login check, Argon2id verify, HttpOnly session cookie + CSRF token | `401`, `403`, `415`, `429` |
 | `GET` / `PATCH` | `/api/v1/auth/me`, `/api/v1/auth/profile` | **F10**: Verify active session or update display name (`PATCH` enforces CSRF) | `401`, `403` |
