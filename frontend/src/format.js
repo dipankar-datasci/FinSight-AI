@@ -85,17 +85,22 @@ export function statusBadgeMeta(status) {
   }
 }
 
-export function downloadRowsCsv(rows, filename = "finsight-analytics.csv") {
-  const headers = ["ticker", "fiscal_year", "metric", "value", "unit", "status", "period_end", "tag", "reason"];
+export function serializeRowsCsv(rows, provenance = {}) {
+  const headers = ["snapshot", "dataset_kind", "ticker", "fiscal_year", "metric", "value", "unit", "status", "period_end", "tag", "reason"];
   const escape = (v) => {
     const s = v === null || v === undefined ? "" : String(v);
     return `"${s.replace(/"/g, '""')}"`;
   };
   const lines = [headers.join(",")];
   for (const row of rows) {
-    lines.push(headers.map((h) => escape(row[h])).join(","));
+    const record = { ...row, snapshot: provenance.snapshot || "unknown", dataset_kind: provenance.kind || "unknown" };
+    lines.push(headers.map((h) => escape(record[h])).join(","));
   }
-  const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+  return lines.join("\n");
+}
+
+export function downloadRowsCsv(rows, filename = "finsight-analytics.csv", provenance = {}) {
+  const blob = new Blob([serializeRowsCsv(rows, provenance)], { type: "text/csv;charset=utf-8;" });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;

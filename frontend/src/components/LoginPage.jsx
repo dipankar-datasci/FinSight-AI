@@ -38,7 +38,7 @@ export default function LoginPage({ registrationEnabled, theme, onToggleTheme, o
         </div>
         <h1 className="auth-brand-title">FinSight AI</h1>
         <p className="auth-brand-desc">
-          Evidence-grounded AI financial analytics and SEC Form 10-K research platform.
+          Evidence-grounded financial analytics and company report research.
         </p>
       </section>
 
@@ -150,7 +150,7 @@ export default function LoginPage({ registrationEnabled, theme, onToggleTheme, o
           </form>
 
           <p className="auth-sub-note">
-            Historical SEC Form 10-K filings · Per-user isolated workspace
+            Historical SEC or fictional demo data · Per-user isolated workspace
           </p>
         </div>
       </section>

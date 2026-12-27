@@ -1,3 +1,4 @@
+import { datasetLabel, datasetNotice } from "./provenance";
 import React, { useEffect, useRef, useState } from "react";
 import {
   Activity,
@@ -398,6 +399,11 @@ export default function App() {
         </header>
 
         <main className="main-container">
+          {universe && (
+            <div className={`alert no-print ${universe.kind === "sec" ? "alert-info" : "alert-warning"}`} style={{ marginBottom: "12px" }} role="status">
+              <strong>{datasetLabel(universe.kind)}:</strong> {datasetNotice(universe.kind)}
+            </div>
+          )}
           {bootError && (
             <div className="alert alert-danger" style={{ marginBottom: "16px" }}>
               <strong>Connection Error:</strong> {bootError}

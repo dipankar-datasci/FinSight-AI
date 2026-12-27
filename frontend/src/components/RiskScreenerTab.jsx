@@ -137,7 +137,7 @@ export default function RiskScreenerTab({ universe }) {
         check_id: checkId,
       });
       const row = res.results?.[0];
-      const cellData = { row, citations: res.citations || [], screening_id: res.screening_id };
+      const cellData = { row, citations: res.citations || [], screening_id: res.screening_id, datasetKind: res.dataset_kind };
       setDisclosureCells((prev) => ({ ...prev, [key]: cellData }));
       setActiveDrilldown(cellData);
     } catch (err) {
@@ -172,7 +172,7 @@ export default function RiskScreenerTab({ universe }) {
           <div>
             <h3>Risk Screening Controls (Rules v{rulesMeta.rule_version})</h3>
             <span className="muted-copy">
-              Research triage thresholds on historical SEC records — not credit ratings or legal compliance certification.
+              Research triage thresholds on {universe?.kind === "sec" ? "historical SEC records" : "snapshot records"} — not credit ratings or legal compliance certification.
             </span>
           </div>
         </div>
@@ -395,6 +395,7 @@ export default function RiskScreenerTab({ universe }) {
           </section>
 
           <EvidenceDrawer
+            datasetKind={activeDrilldown.datasetKind}
             citations={activeDrilldown.citations || []}
             claims={activeDrilldown.row?.claims || []}
             title="Disclosure Citations"

@@ -2030,6 +2030,11 @@ input:-webkit-autofill:focus {
     border: 0 !important;
     padding: 0 !important;
   }
+  .memo-report-sheet .alert-warning {
+    color: #92400e !important;
+    background: #fff7ed !important;
+    border: 1px solid #b45309 !important;
+  }
 }
 
 @media (max-width: 1120px) {

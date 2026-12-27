@@ -1,3 +1,4 @@
+import { datasetLabel, datasetNotice } from "../provenance";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   BookmarkPlus,
@@ -43,11 +44,12 @@ const FOLLOWUP_SUGGESTIONS = [
 
 function buildExecutiveSummary(res) {
   if (!res) return "";
+  const kind = res.dataset_kind;
   if (res.status === "clarification_needed") {
     return res.missing?.[0] || "Additional clarification on company, period, or metric is required for accuracy.";
   }
   if (res.status === "unsupported") {
-    return res.missing?.[0] || "This request falls outside the supported historical SEC Form 10-K research coverage.";
+    return res.missing?.[0] || "This request falls outside the supported snapshot coverage.";
   }
   if (res.status === "insufficient_evidence") {
     return res.missing?.[0] || "Insufficient verified evidence was found in the selected filings.";
@@ -61,13 +63,13 @@ function buildExecutiveSummary(res) {
       .map((r) => `${r.ticker} FY${r.fiscal_year} ${formatMetricLabel(r.metric)}: ${formatValue(r.value, r.unit)}`)
       .join(" · ");
     parts.push(
-      `Verified ${okRows.length} financial line item${okRows.length === 1 ? "" : "s"} from SEC XBRL statements (${sample}${okRows.length > 4 ? ", …" : ""
+      `Computed ${okRows.length} financial line item${okRows.length === 1 ? "" : "s"} from ${kind === "sec" ? "SEC XBRL data" : kind === "synthetic" ? "fictional demo data" : "snapshot records"} (${sample}${okRows.length > 4 ? ", …" : ""
       }).`
     );
   }
   if (res.claims?.length > 0) {
     parts.push(
-      `Grounded qualitative findings with ${res.claims.length} verbatim Form 10-K excerpt${res.claims.length === 1 ? "" : "s"
+      `Grounded qualitative findings with ${res.claims.length} verbatim ${kind === "sec" ? "Form 10-K" : kind === "synthetic" ? "fictional report" : "source"} excerpt${res.claims.length === 1 ? "" : "s"
       } across ${(res.scope?.tickers || []).join(", ")}.`
     );
   }
@@ -81,6 +83,7 @@ function buildExecutiveSummary(res) {
 
 function AssistantTurnCard({ turn, isLatest, onCreateMemoFromResult }) {
   const res = turn.payload || {};
+  const isSec = res.dataset_kind === "sec";
   const badge = statusBadgeMeta(res.status || turn.status);
   const execSummary = buildExecutiveSummary(res);
   const [highlightEvId, setHighlightEvId] = useState(null);
@@ -160,8 +163,11 @@ function AssistantTurnCard({ turn, isLatest, onCreateMemoFromResult }) {
             </div>
           </div>
 
-          <p>{turn.content || execSummary}</p>
-          {execSummary && execSummary !== turn.content && (
+          {res.dataset_kind !== "sec" && (
+            <div className="alert alert-warning"><strong>{datasetLabel(res.dataset_kind)}.</strong> {datasetNotice(res.dataset_kind)}</div>
+          )}
+          <p>{isSec ? turn.content || execSummary : execSummary || "See snapshot coverage below."}</p>
+          {isSec && execSummary && execSummary !== turn.content && (
             <p className="muted-copy">{execSummary}</p>
           )}
 
@@ -221,9 +227,9 @@ function AssistantTurnCard({ turn, isLatest, onCreateMemoFromResult }) {
                     <th>Company</th>
                     <th>FY</th>
                     <th>Metric</th>
-                    <th className="num">Reported Value</th>
+                    <th className="num">{isSec ? "Reported Value" : "Snapshot Value"}</th>
                     <th>Period End</th>
-                    <th>XBRL / Provenance</th>
+                    <th>{isSec ? "XBRL / Provenance" : "Record / Provenance"}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -231,7 +237,7 @@ function AssistantTurnCard({ turn, isLatest, onCreateMemoFromResult }) {
                     const firstEv = (res.citations || []).find((c) => (row.evidence_ids || []).includes(c.id));
                     const xbrlTag = row.calculation_id
                       ? "Calculated Ratio"
-                      : row.tag ||
+                      : !isSec ? (res.dataset_kind === "synthetic" ? "Synthetic fact" : "Snapshot record") : row.tag ||
                       (firstEv?.locator && firstEv.locator.includes(":") ? firstEv.locator.split(";")[0].trim() : null) ||
                       "XBRL Verified";
                     return (
@@ -307,7 +313,7 @@ function AssistantTurnCard({ turn, isLatest, onCreateMemoFromResult }) {
           )}
 
           <p className="muted-copy" style={{ fontStyle: "italic" }}>
-            Disclaimer: Historical SEC Form 10-K filings and XBRL analysis only. This is not professional financial advice.
+            {datasetNotice(res.dataset_kind)} Research support only, not professional financial advice.
           </p>
 
           {(res.citations?.length > 0 || res.calculations?.length > 0 || res.trace?.length > 0) && (
@@ -381,6 +387,7 @@ function AssistantTurnCard({ turn, isLatest, onCreateMemoFromResult }) {
 
           {showSources && res.citations?.length > 0 && (
             <EvidenceDrawer
+              datasetKind={res.dataset_kind}
               citations={res.citations || []}
               claims={res.claims || []}
               highlightId={highlightEvId}
@@ -803,7 +810,7 @@ export default function AssistantTab({
             </div>
             <div className="chat-bot-outer">
               <div className="chat-bot-inner" style={{ padding: "12px 16px" }}>
-                Hello! I&apos;m your SEC Form 10-K &amp; XBRL financial research assistant. Ask me anything about company financials, ratios, or risk disclosures.
+                {universe?.kind === "sec" ? "Ask about historical SEC filings, financial statements, ratios, or risk disclosures." : "Explore financial metrics, ratios, and report excerpts in the active snapshot."}
               </div>
             </div>
           </div>
@@ -840,7 +847,7 @@ export default function AssistantTab({
             <div className="chat-bot-outer">
               <div className="chat-bot-inner loading-panel">
                 <div className="spinner" aria-hidden="true" />
-                <span>Analyzing SEC Form 10-K filings and XBRL facts...</span>
+                <span>Analyzing {universe?.kind === "sec" ? "SEC filings and XBRL facts" : "snapshot reports and figures"}...</span>
               </div>
             </div>
           </div>
@@ -886,7 +893,7 @@ export default function AssistantTab({
           placeholder={
             effectiveFilingLock
               ? `Ask about ${effectiveFilingLock.ticker} FY${effectiveFilingLock.year} financials or disclosures...`
-              : "Ask a question about SEC filings or company financials..."
+              : "Ask a question about reports or company financials..."
           }
           value={question}
           onChange={(e) => setQuestion(e.target.value)}

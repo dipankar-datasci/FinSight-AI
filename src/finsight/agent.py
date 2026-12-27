@@ -625,7 +625,13 @@ class Engine:
             "missing": s.get("missing", []),
             "risk_comparison": [],
             "limitations": [
-                "Historical filings only; research support, not an investment recommendation.",
+                (
+                    "Synthetic demo data: all issuers, figures and reports are fictional test fixtures, not SEC-reported facts."
+                    if self.manifest["kind"] == "synthetic"
+                    else "Historical SEC filings only; research support, not an investment recommendation."
+                    if self.manifest["kind"] == "sec"
+                    else "Dataset provenance is unknown; do not interpret figures or excerpts as SEC-reported facts."
+                ),
                 "Fiscal years may end on different dates; filing disclosure is not realized risk.",
             ],
             "model_backend": self.model.name,

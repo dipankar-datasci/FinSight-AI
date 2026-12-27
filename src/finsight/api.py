@@ -1078,6 +1078,8 @@ def create_app(snapshot=None, home=None, backend=None, reranker=None, static_dir
                 return {
                     "id": f["fact_id"],
                     "kind": "fact",
+                    "dataset_kind": m["kind"],
+                    "snapshot_id": m["snapshot_id"],
                     "ticker": f["ticker"],
                     "company": f["company"],
                     "fiscal_year": f["fiscal_year"],
@@ -1122,6 +1124,8 @@ def create_app(snapshot=None, home=None, backend=None, reranker=None, static_dir
             return {
                 "id": c["chunk_id"],
                 "kind": c["modality"],
+                "dataset_kind": m["kind"],
+                "snapshot_id": m["snapshot_id"],
                 "ticker": c["ticker"],
                 "company": c.get("company"),
                 "fiscal_year": c["fiscal_year"],

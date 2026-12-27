@@ -1,3 +1,4 @@
+import { datasetLabel, datasetNotice } from "../provenance";
 import React, { useEffect, useState } from "react";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { getEvaluations } from "../api";
@@ -95,7 +96,7 @@ export default function EvaluationTab() {
         <div>
           <h3>Verified Quality &amp; Governance Reports</h3>
           <span className="muted-copy">
-            Measured end-to-end accuracy, XBRL grounding, and safety guardrails across SEC benchmarks.
+            Measured accuracy, evidence grounding, and scope guardrails on the selected benchmark.
           </span>
         </div>
         {history.length > 0 && (
@@ -109,7 +110,7 @@ export default function EvaluationTab() {
             >
               {history.map((h) => (
                 <option key={h.id} value={h.id}>
-                  {labelForReport(h.id)} · [{h.dataset_kind === "sec" ? "SEC" : "Synthetic"}] · {h.snapshot}
+                  {labelForReport(h.id)} · [{datasetLabel(h.dataset_kind)}] · {h.snapshot}
                 </option>
               ))}
             </select>
@@ -128,6 +129,9 @@ export default function EvaluationTab() {
         </section>
       )}
 
+      {payload?.available && cfg.dataset_kind !== "sec" && (
+        <section className="alert alert-warning"><strong>{datasetLabel(cfg.dataset_kind)}:</strong> {datasetNotice(cfg.dataset_kind)} Benchmark scores measure this dataset only.</section>
+      )}
       {payload?.available && agentic && (
         <>
           <section className="kpi-grid">
@@ -139,7 +143,7 @@ export default function EvaluationTab() {
             <div className="kpi-card">
               <span className="kpi-label">Financial Arithmetic</span>
               <strong className="kpi-value">{formatPct(agentic.numeric_accuracy)}</strong>
-              <span className="kpi-sub">{agentic.numeric_fields} audited XBRL &amp; ratio cells</span>
+              <span className="kpi-sub">{agentic.numeric_fields} evaluated financial &amp; ratio cells</span>
             </div>
             <div className="kpi-card">
               <span className="kpi-label">Retrieval MRR</span>

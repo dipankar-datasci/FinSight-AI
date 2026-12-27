@@ -256,7 +256,7 @@ def resolve_follow_up(
             fiscal_years=[],
             metrics_hint=[],
             topic_hint="",
-            reason=f"Requested company ({', '.join(outside_tickers)}) is outside the active historical SEC snapshot ({', '.join(sorted(available_tickers))}).",
+            reason=f"Requested company ({', '.join(outside_tickers)}) is outside the active research snapshot ({', '.join(sorted(available_tickers))}).",
         )
 
     # 2. Enforce locked filing scope strictly
@@ -430,7 +430,7 @@ def resolve_follow_up(
                 fiscal_years=msg_years or ctx_years,
                 metrics_hint=msg_metrics,
                 topic_hint=msg_topic,
-                reason="Specify which company (e.g., AAPL, MSFT, GOOGL, AMZN, META) you are asking about.",
+                reason=f"Specify which company you are asking about. Available: {', '.join(sorted(available_tickers))}.",
             )
         target_years = msg_years or ctx_years or ([max(available_years)] if available_years else [])
         return ResolvedTurn(
@@ -463,16 +463,27 @@ def build_turn_summary(res: dict) -> str:
     if status in {"clarification_needed", "unsupported", "insufficient_evidence"}:
         missing = res.get("missing") or []
         return missing[0] if missing else f"Status: {status}."
+    kind = res.get("dataset_kind")
     parts: list[str] = []
     ok_rows = [r for r in (res.get("table") or []) if r.get("status") == "ok"]
     if ok_rows:
-        parts.append(f"Verified {len(ok_rows)} financial figure(s) from SEC XBRL data.")
+        source = {
+            "sec": "SEC XBRL data",
+            "synthetic": "fictional demo data (not SEC-reported facts)",
+        }.get(kind, "a snapshot with unconfirmed provenance")
+        parts.append(f"Computed {len(ok_rows)} financial figure(s) from {source}.")
     claims = res.get("claims") or []
     if claims:
-        parts.append(f"Retrieved {len(claims)} source-linked Form 10-K excerpt(s).")
+        source = {
+            "sec": "Form 10-K",
+            "synthetic": "fictional report",
+        }.get(kind, "source")
+        parts.append(f"Retrieved {len(claims)} source-linked {source} excerpt(s).")
     risks = res.get("risk_comparison") or []
     if risks:
         parts.append("Completed year-over-year risk disclosure excerpt comparison.")
+    if kind == "synthetic":
+        parts.insert(0, "Synthetic demo data; not real company disclosures.")
     return " ".join(parts) or "Analysis complete."
 
 

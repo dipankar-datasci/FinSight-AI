@@ -1,3 +1,4 @@
+import { getQuickBriefs } from "../provenance";
 import React, { useEffect, useMemo, useState } from "react";
 import { BarChart2, ChevronDown, ChevronUp, X } from "lucide-react";
 import { getAnalytics } from "../api";
@@ -39,6 +40,7 @@ export default function DashboardTab({ universe, onLaunchPrompt, onNavigate }) {
     [companies]
   );
   const latestYear = allYears[allYears.length - 1];
+  const quickBriefs = getQuickBriefs(universe, QUICK_BRIEFS);
 
   const [searchText, setSearchText] = useState("");
   const [dropdownOpen, setDropdownOpen] = useState(false);
@@ -144,7 +146,7 @@ export default function DashboardTab({ universe, onLaunchPrompt, onNavigate }) {
       <form onSubmit={handleSearchSubmit} className="ref-search-card">
         <div className="ref-search-field">
           <label htmlFor="dash-ticker-search" className="ref-search-label">
-            Search Ticker or Research Question (e.g., AAPL)
+            Search Ticker or Research Question
           </label>
           <input
             id="dash-ticker-search"
@@ -157,7 +159,7 @@ export default function DashboardTab({ universe, onLaunchPrompt, onNavigate }) {
               setSearchText(e.target.value);
               setDropdownOpen(true);
             }}
-            placeholder="AAPL, MSFT, GOOGL, AMZN, META or ask AI..."
+            placeholder={allTickers.length ? `${allTickers.join(", ")} or ask AI...` : "Search companies or ask AI..."}
           />
         </div>
         <button type="submit" className="btn btn-primary">
@@ -182,7 +184,7 @@ export default function DashboardTab({ universe, onLaunchPrompt, onNavigate }) {
                   <span className="ref-autocomplete-ticker">{c.ticker}</span>
                   <span>{c.name}</span>
                 </span>
-                <span className="muted-copy">SEC 10-K</span>
+                <span className="muted-copy">{universe?.kind === "sec" ? "SEC 10-K" : universe?.kind === "synthetic" ? "Fictional report" : "Report"}</span>
               </button>
             ))}
           </div>
@@ -312,7 +314,7 @@ export default function DashboardTab({ universe, onLaunchPrompt, onNavigate }) {
         </section>
       </div>
 
-      {/* Reference Band 3: Key Metrics 5-Tile Row (100% Real SEC XBRL Facts) */}
+      {/* Financial metrics from the active snapshot */}
       <section className="panel">
         <div className="panel-head">
           <h3>Key Metrics (FY{latestYear || "Latest"})</h3>
@@ -345,7 +347,7 @@ export default function DashboardTab({ universe, onLaunchPrompt, onNavigate }) {
       {/* Reference Band 4: Research Prompts & Corpus Filings Feed */}
       <section className="panel">
         <div className="panel-head">
-          <h3>Quick Research Briefs ({universe?.snapshot || "SEC 10-K"})</h3>
+          <h3>Quick Research Briefs ({universe?.snapshot || "No snapshot"})</h3>
           <button type="button" className="panel-collapse-btn" onClick={() => setFilingsOpen((o) => !o)} aria-label="Toggle briefs">
             {filingsOpen ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
           </button>
@@ -353,7 +355,7 @@ export default function DashboardTab({ universe, onLaunchPrompt, onNavigate }) {
 
         {filingsOpen && (
           <div className="stack-md">
-            {QUICK_BRIEFS.map((b, idx) => (
+            {quickBriefs.map((b, idx) => (
               <div
                 key={idx}
                 className="ref-watchlist-row"

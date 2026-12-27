@@ -1,3 +1,4 @@
+import { hasSecSource } from "../provenance";
 import React, { useMemo, useState } from "react";
 import { ExternalLink, Search } from "lucide-react";
 import { runQuery } from "../api";
@@ -102,6 +103,7 @@ export default function SourcesTab({ universe, onAskAboutFiling }) {
 
       {searchResult && (
         <EvidenceDrawer
+          datasetKind={searchResult.dataset_kind}
           citations={searchResult.citations || []}
           title={`Matching Passages (${searchResult.scope?.tickers?.join(", ")} · ${searchResult.scope?.fiscal_years?.map((y) => `FY${y}`).join(", ")})`}
         />
@@ -115,7 +117,7 @@ export default function SourcesTab({ universe, onAskAboutFiling }) {
               <tr>
                 <th>PERIOD END</th>
                 <th>TYPE</th>
-                <th>ACCESSION</th>
+                <th>{universe?.kind === "sec" ? "ACCESSION" : "DOCUMENT ID"}</th>
                 <th>LINK</th>
                 <th>ACTION</th>
               </tr>
@@ -124,10 +126,10 @@ export default function SourcesTab({ universe, onAskAboutFiling }) {
               {filings.map((f) => (
                 <tr key={f.doc_id}>
                   <td className="mono">{f.period_end} (FY{f.year})</td>
-                  <td><strong>{f.ticker} 10-K</strong> <span className="muted-copy">— {f.company}</span></td>
+                  <td><strong>{f.ticker} {universe?.kind === "sec" ? "10-K" : universe?.kind === "synthetic" ? "Fictional report" : "Report"}</strong> <span className="muted-copy">— {f.company}</span></td>
                   <td className="mono muted-copy">{f.doc_id}</td>
                   <td>
-                    {typeof f.source_url === "string" && f.source_url.startsWith("https://") ? (
+                    {hasSecSource(universe?.kind, f.source_url) ? (
                       <a
                         className="btn btn-secondary btn-sm"
                         style={{ borderColor: "var(--accent)", color: "var(--accent)" }}
@@ -139,7 +141,7 @@ export default function SourcesTab({ universe, onAskAboutFiling }) {
                         <ExternalLink size={12} />
                       </a>
                     ) : (
-                      <span className="muted-copy">Local Fixture</span>
+                      <span className="muted-copy">{universe?.kind === "synthetic" ? "Local fictional fixture" : "No external source link"}</span>
                     )}
                   </td>
                   <td>
