@@ -4,6 +4,7 @@ from __future__ import annotations
 from contextlib import closing
 from decimal import Decimal, InvalidOperation
 import hashlib
+from importlib.util import find_spec
 import json
 import logging
 import os
@@ -306,9 +307,14 @@ def create_app(snapshot=None, home=None, backend=None, reranker=None, static_dir
             raise HTTPException(403, "Invalid or missing CSRF token.")
         return auth
 
+    # Snapshots are immutable inputs. API disk traces are opt-in and may
+    # contain research questions; keep them outside the snapshot directory.
+    configured_trace_dir = os.getenv("FINSIGHT_TRACE_DIR", "").strip()
+    trace_dir = Path(configured_trace_dir).expanduser() if configured_trace_dir else None
+
     def engine():
         if holder["engine"] is None:
-            holder["engine"] = Engine(path, backend, reranker, trace_dir=path / "logs")
+            holder["engine"] = Engine(path, backend, reranker, trace_dir=trace_dir)
         return holder["engine"]
 
     def _chunk_store():
@@ -340,20 +346,106 @@ def create_app(snapshot=None, home=None, backend=None, reranker=None, static_dir
         holder["raw_text"][doc_id] = text
         return text
 
+    @app.get("/live")
+    def live():
+        # Liveness is independent of a missing or incomplete research corpus.
+        return {"status": "ok"}
+
     @app.get("/health")
-    def health():
-        ready = all(
-            (path / f).is_file()
-            for f in ["manifest.json", "chunks.jsonl", "facts.sqlite", "vectors.npy", "index.json"]
-        )
+    def health(response: Response):
+        # Lightweight readiness checks; no large index reads, model download or
+        # model initialization in a recurring health probe.
+        required = ("manifest.json", "chunks.jsonl", "facts.sqlite", "vectors.npy", "index.json")
+        absent = []
+        for name in required:
+            artifact = path / name
+            try:
+                if not artifact.is_file() or artifact.stat().st_size == 0:
+                    absent.append(name)
+            except OSError:
+                absent.append(name)
+
+        issues = []
+        if absent:
+            issues.append("Missing or empty required snapshot artifacts.")
+        metadata_valid = False
+        embedding = None
+        dataset_kind = None
+        if not absent:
+            try:
+                manifest = load(path / "manifest.json")
+                index = load(path / "index.json")
+                dataset_kind = manifest.get("kind")
+                embedding = index.get("embedding")
+                if (
+                    not manifest.get("snapshot_id")
+                    or dataset_kind not in {"synthetic", "sec"}
+                    or not isinstance(manifest.get("documents"), list)
+                    or not manifest["documents"]
+                    or embedding not in {"hash", "bge"}
+                    or not isinstance(index.get("rows"), int)
+                    or index["rows"] <= 0
+                    or not isinstance(index.get("dim"), int)
+                    or index["dim"] <= 0
+                    or not index.get("chunks_sha256")
+                    or not index.get("vectors_sha256")
+                ):
+                    raise ValueError("Invalid snapshot/index metadata")
+                metadata_valid = True
+            except (OSError, ValueError, TypeError, AttributeError, KeyError):
+                issues.append("Snapshot or index metadata is invalid.")
+
+        risk_rules_available = False
+        try:
+            risk_rules_available = bool(load_risk_rules()["rules"])
+        except (OSError, ValueError, TypeError, KeyError, AttributeError):
+            pass
+        if not risk_rules_available:
+            issues.append("Risk rule configuration is missing or invalid.")
+
+        active_backend = backend or os.getenv("FINSIGHT_BACKEND", "rules")
+        active_reranker = reranker or os.getenv("FINSIGHT_RERANKER", "lexical")
+        active_router = os.getenv("FINSIGHT_QUERY_ROUTER", "semantic")
+        if active_backend not in {"rules", "ollama", "hf"}:
+            issues.append("Unsupported configured model backend.")
+        if active_reranker not in {"lexical", "bge"}:
+            issues.append("Unsupported configured reranker.")
+        if active_router not in {"legacy", "semantic"}:
+            issues.append("Unsupported configured query router.")
+        dependencies = set()
+        if embedding == "bge" or active_reranker == "bge":
+            dependencies.update({"sentence_transformers", "torch"})
+        if active_backend == "hf":
+            dependencies.update({"transformers", "torch"})
+        missing_dependencies = []
+        for name in sorted(dependencies):
+            try:
+                available = find_spec(name) is not None
+            except (ImportError, ValueError):
+                available = False
+            if not available:
+                missing_dependencies.append(name)
+        if missing_dependencies:
+            issues.append("Configured ML runtime dependencies are not installed.")
+
+        ready = not issues
+        response.status_code = 200 if ready else 503
         return {
             "status": "ok" if ready else "setup_required",
             "snapshot": path.name,
-            "artifacts_present": ready,
+            "dataset_kind": dataset_kind,
+            "artifacts_present": not absent,
+            "missing_artifacts": absent,
+            "metadata_valid": metadata_valid,
+            "risk_rules_available": risk_rules_available,
+            "embedding": embedding,
+            "missing_runtime_dependencies": missing_dependencies,
             "engine_loaded": holder["engine"] is not None,
-            "backend": backend or os.getenv("FINSIGHT_BACKEND", "rules"),
-            "reranker": reranker or os.getenv("FINSIGHT_RERANKER", "lexical"),
-            "query_router": os.getenv("FINSIGHT_QUERY_ROUTER", "semantic"),
+            "backend": active_backend,
+            "reranker": active_reranker,
+            "query_router": active_router,
+            "checks": "artifact metadata and configured runtime dependencies; model loading is lazy",
+            "issues": issues,
         }
 
     @app.get("/api/v1/auth/config")

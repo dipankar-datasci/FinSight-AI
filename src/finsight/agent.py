@@ -769,15 +769,20 @@ class Engine:
         result["trace"] = out["trace"]
         result["duration_ms"] = round((time.perf_counter() - started) * 1000, 2)
         if self.trace_dir:
-            append_jsonl(
-                self.trace_dir / "trace.jsonl",
-                {
-                    "request_id": result["request_id"],
-                    "timestamp": now(),
-                    "snapshot": result["snapshot_id"],
-                    "status": result["status"],
-                    "duration_ms": result["duration_ms"],
-                    "nodes": out["trace"],
-                },
-            )
+            # Optional disk telemetry must not make a valid analysis fail,
+            # for example when running against a read-only mounted volume.
+            try:
+                append_jsonl(
+                    self.trace_dir / "trace.jsonl",
+                    {
+                        "request_id": result["request_id"],
+                        "timestamp": now(),
+                        "snapshot": result["snapshot_id"],
+                        "status": result["status"],
+                        "duration_ms": result["duration_ms"],
+                        "nodes": out["trace"],
+                    },
+                )
+            except OSError as exc:
+                logger.warning("Optional trace write failed (%s)", type(exc).__name__)
         return result

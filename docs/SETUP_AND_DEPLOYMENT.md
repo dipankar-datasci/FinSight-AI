@@ -81,6 +81,10 @@ $env:FINSIGHT_BACKEND = "rules"
 docker compose up --build
 ```
 
-For real SEC snapshots (`sec_five_fy22_24`), build with `INSTALL_ML=true`, bind-mount your prepared `./data:/app/data:ro`, and set `FINSIGHT_SNAPSHOT=sec_five_fy22_24`, `FINSIGHT_BACKEND=ollama` pointing at `host.docker.internal:11434`.
+The image includes the risk-rule configuration and a fresh synthetic fixture benchmark under `/app/bundled_reports`. Compose defaults to that benchmark directory; set `FINSIGHT_DOCKER_REPORTS_DIR=/app/reports` to browse your read-only host benchmark reports instead.
 
-> **Status Note**: `docker compose config --quiet` passed; running `docker build` / `docker compose up` was not executed locally because Docker Desktop daemon (`dockerDesktopLinuxEngine`) was stopped. Default serving binds to `127.0.0.1` loopback; protect any non-local deployment behind HTTPS/authentication before exposing a writable `app_data` database.
+For real SEC snapshots (`sec_five_fy22_24`), build with `INSTALL_ML=true`, bind-mount your prepared `./data:/app/data:ro`, set `FINSIGHT_SNAPSHOT=sec_five_fy22_24`, and choose `FINSIGHT_BACKEND=rules` or configure Ollama at `host.docker.internal:11434`. The BGE index requires the ML dependencies even with the rules backend. The model may need to be downloaded on first analysis.
+
+`GET /live` checks process liveness. `GET /health` returns HTTP 503 if required artifacts, metadata, risk rules or configured ML dependencies are missing/invalid. It does not load models or perform full integrity verification; run `finsight validate` and a smoke query separately. API disk trace logging is disabled by default; if needed, configure a private writable directory outside the dataset using `FINSIGHT_TRACE_DIR` (or `FINSIGHT_DOCKER_TRACE_DIR` in Compose). Trace files can contain research questions.
+
+> **Status note:** The Docker runtime must still be verified with an actual container build and smoke test. Default serving binds to `127.0.0.1` loopback; protect non-local deployments behind HTTPS/authentication.

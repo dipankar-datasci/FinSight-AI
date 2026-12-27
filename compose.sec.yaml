@@ -1,0 +1,10 @@
+﻿services:
+  finsight:
+    volumes:
+      - ./data:/app/data:ro
+      - finsight_model_cache:/app/hf_cache
+    environment:
+      HF_HOME: /app/hf_cache
+
+volumes:
+  finsight_model_cache:
