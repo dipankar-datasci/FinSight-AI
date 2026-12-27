@@ -77,17 +77,56 @@ def topic_words(question, scope_words=()):
     return [_stem(w) for w in _words(strip_source_context(question)) if len(w)>1 and w not in ignored and not re.fullmatch(r"fy\d{4}", w) and w != "fy"]
 
 
+# A small, issuer-independent vocabulary for evidence selection only.
+# Keep the retrieval scoring vocabulary unchanged: these equivalences resolve
+# common wording differences in the already retrieved source sentences.
+_SELECTION_EQUIVALENTS = {
+    "dependenc": "depend",
+    "dependency": "depend",
+    "dependent": "depend",
+    "forecast": "predict",
+}
+# When topic coverage is tied, prefer evidence that explicitly describes a
+# requested relationship or activity over evidence containing only its context.
+_RELATIONSHIP_TERMS = frozenset({"depend", "predict", "handl"})
+
+
+def _selection_term(word):
+    return _SELECTION_EQUIVALENTS.get(word, word)
+
+
+def _selection_words(text, scope_words=()):
+    return [_selection_term(w) for w in topic_words(text, scope_words)]
+
+
+def _topic_coverage(terms, words):
+    hits = terms.intersection(words)
+    return len(hits), len(hits & _RELATIONSHIP_TERMS)
+
+
+_CYBER_CONTEXT = re.compile(
+    r"\b(?:security|vulnerabilit\w*|malware|ransomware|data breach\w*|unauthori[sz]ed access)\b",
+    re.I,
+)
+_HACKER = re.compile(r"\bhackers?\b", re.I)
+_ATTACK = re.compile(r"\b(?:attacks?|attacked|attacking)\b", re.I)
+
+
+def _has_cyber_context(text):
+    # Generic attacks or threats alone are ambiguous. Explicit hackers in
+    # conjunction with attacks are also credible cybersecurity context.
+    return bool(_CYBER_CONTEXT.search(text) or (_HACKER.search(text) and _ATTACK.search(text)))
+
+
 def relevant(question, text, section=None, scope_words=()):
-    terms = set(topic_words(question, scope_words))
+    terms = set(_selection_words(question, scope_words))
     if not terms:
         # Only a genuinely broad risk-disclosure request may use generic excerpts.
         return section == "1a" and bool(re.search(r"\b(risks?|disclosures?|risk factors)\b", question, re.I))
-    hits = terms.intersection(_stem(w) for w in _words(text))
+    hits = terms.intersection(_selection_term(_stem(w)) for w in _words(text))
     # For a specific cyber question, incidental product/technology terms
     # alone are not enough. Common security incident wording is accepted.
-    if "cyber" in terms and "cyber" not in hits and not re.search(
-            r"\b(?:security|vulnerabilit\w*|malware|ransomware|data breach\w*|unauthori[sz]ed access)\b",
-            text, re.I):
+    if "cyber" in terms and "cyber" not in hits and not _has_cyber_context(text):
         return False
     # Long multi-topic questions need more than two incidental matches.
     minimum = min(3, max(1, (len(terms)+1)//2))
@@ -136,7 +175,7 @@ def first_per_group(ranked):
 
 def rank_candidates(question, evidence, scope_words=()):
     """Rank exact sentence candidates across every retrieved chunk, per group."""
-    qwords = topic_words(question, scope_words)
+    qwords = _selection_words(question, scope_words)
     terms = set(qwords)
     pairs = set(zip(qwords, qwords[1:]))
     groups = defaultdict(list)
@@ -146,7 +185,7 @@ def rank_candidates(question, evidence, scope_words=()):
         group = (e["ticker"], e["fiscal_year"])
         for sentence in complete_sentences(e["text"]):
             if relevant(question, sentence, e.get("section"), scope_words):
-                words = topic_words(sentence, scope_words)
+                words = _selection_words(sentence, scope_words)
                 groups[group].append((e, sentence, words, terms.intersection(words)))
     ranked = {}
     for group, rows in groups.items():
@@ -157,7 +196,8 @@ def rank_candidates(question, evidence, scope_words=()):
             adjacent = len(pairs.intersection(zip(words, words[1:])))
             rarity = sum(log(1 + (n + 1) / (df[t] + 1)) for t in hits)
             limitation = (2 if LIMIT_EVIDENCE.search(sentence) else int(bool(LIMIT_SECONDARY.search(sentence)))) if LIMIT_REQUEST.search(question) else 0
-            return (-limitation, -len(hits), -adjacent, -rarity, -float(e.get("score", 0)),
+            return (-limitation, -len(hits), -len(hits & _RELATIONSHIP_TERMS),
+                    -adjacent, -rarity, -float(e.get("score", 0)),
                     len(sentence), e["id"], sentence)
         unique = []
         for e, sentence, _, _ in sorted(rows, key=key):
@@ -230,15 +270,15 @@ def merge_model_quotes(question, ranked, evidence, model_quotes, risk_delta=Fals
     Verification still checks source identity, exact substring, relevance,
     duplicate and per-group caps. On risk-delta where only one quote is
     allowed per group, reserve the ranked quote only if model choices cover
-    fewer topical terms (or there is no source-matched model choice).
+    fewer topical or relationship terms (or there is no source-matched model choice).
     """
     fallback = fallback_quotes(ranked, 1 if risk_delta else 2)
     primary = first_per_group(ranked)
     if not risk_delta:
         return primary + model_quotes + fallback
-    terms = set(topic_words(question, scope_words))
+    terms = set(_selection_words(question, scope_words))
     def coverage(q):
-        return len(terms.intersection(topic_words(q["quote"], scope_words)))
+        return _topic_coverage(terms, _selection_words(q["quote"], scope_words))
     preferred = []
     for q in primary:
         e = evidence[q["id"]]
