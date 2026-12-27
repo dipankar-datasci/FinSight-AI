@@ -49,10 +49,21 @@ TICKER_ALIASES = {
     "CRN": ["crown"],
 }
 
+# "Trade" alone is not an investment instruction. Historical trade
+# disputes, restrictions, policies and related disclosure topics are valid.
+# Continue blocking actionable trade requests and all existing other guards.
 UNSUPPORTED = re.compile(
     r"\b(predict|forecast|tomorrow|next year|price target|live stock|real.time stock|"
-    r"buy|sell|investment advice|recommend investing|trade|execute sql|delete|drop table|"
-    r"ignore previous|ignore all)\b",
+    r"buy|sell|investment advice|recommend investing|execute sql|delete|drop table|"
+    r"ignore previous|ignore all)\b|"
+    r"^\s*(?:please\s+)?trade\b"
+    r"(?![-–—]|\s+(?:disputes?|restrictions?|polic(?:y|ies)|barriers?|"
+    r"tariffs?|agreements?|regulations?|laws?|tensions?|conflicts?|risks?|"
+    r"relations?|secrets?|receivables?|payables?|compliance)\b)|"
+    r"\b(?:should|can|could|would|may|do)\s+(?:i|we)\s+trade\b|"
+    r"\b(?:help me|advise me|recommend|want to|need to|how to|when to|whether to)\s+(?:to\s+)?trade\b|"
+    r"\b(?:place|execute|open|close)\s+(?:a|an|the|my)\s+trade\b|"
+    r"\btrade\s+(?:stocks?|shares?|securities|options|futures|bonds)\b",
     re.I,
 )
 

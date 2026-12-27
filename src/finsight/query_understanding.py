@@ -388,6 +388,46 @@ def metric_mentions(question: str) -> list[dict]:
     return [{"metric": m, "span": span, "method": "catalog_alias"} for _, _, m, span in _spans(question)[1]]
 
 
+# A denominator-first margin request names both operands, e.g. a share of
+# sales retained as operating income. The operand order and linking phrase
+# matter: don't silently turn the inverse or an arbitrary ratio into a margin.
+_MARGIN_BY_NUMERATOR = {
+    "net_income": "net_margin_pct",
+    "operating_income": "operating_margin_pct",
+    "operating_cash_flow": "operating_cash_flow_margin_pct",
+}
+_MARGIN_DENOMINATOR_PREFIX = re.compile(
+    r"\b(?:percentage|percent|proportion|fraction|share)\s+of\b", re.I
+)
+_MARGIN_LINK = re.compile(
+    r"\s+(?:(?:was|were|is|are|has been|had been)\s+)?"
+    r"(?:remain(?:s|ed)?|retain(?:s|ed)?|left|kept|converted|turned)"
+    r"\s+(?:as|into)\s+", re.I
+)
+
+
+def denominator_first_margin(clause: str) -> dict | None:
+    text, hits = _spans(clause)
+    if len(hits) != 2:
+        return None
+    a, b = hits
+    metric = _MARGIN_BY_NUMERATOR.get(b[2])
+    if a[2] != "revenue" or metric is None:
+        return None
+    prefix = text[:a[0]]
+    marker = _MARGIN_DENOMINATOR_PREFIX.search(prefix)
+    if not marker or re.search(
+        r"\b(?:change|difference|increase|decrease|growth|combined|average|"
+        r"incremental|projected|forecast|adjusted)\b", prefix[marker.end():]
+    ):
+        return None
+    # A full match disallows subtraction, arbitrary denominators or unrelated
+    # intervening requests. Source scope and catalog guards still run first.
+    if not _MARGIN_LINK.fullmatch(text[a[1]:b[0]]):
+        return None
+    return {"metric": metric, "span": text, "method": "ratio_composition"}
+
+
 def fiscal_year_mentions(question: str) -> list[tuple[int, int]]:
     """Return explicit four-digit years and unambiguous FY22/FY23-style mentions."""
     return [
@@ -777,7 +817,8 @@ def route(question: str, model, mapper: SemanticMapper, structured, selected_yea
             if matched_set == {"current_assets", "current_liabilities"}:
                 hits = [{"metric": "current_ratio", "span": clause, "method": "ratio_composition"}]
             elif not any(m in RATIO_METRICS for m in matched_set):
-                hits = []
+                margin = denominator_first_margin(clause)
+                hits = [margin] if margin else []
 
         # 5. Ambiguous profit/loss/margin guards BEFORE accepting generic matches
         if (
@@ -881,10 +922,13 @@ def route(question: str, model, mapper: SemanticMapper, structured, selected_yea
         intent = "numeric"
         focus = ""
     else:
-        if AMBIGUOUS.search(original) or not re.search(
-            r"\b(what|how|why|where|describe|explain|summarize|tell|risks?|disclosure|compare|discussion|strategy|challenge)\b",
-            original,
-            re.I,
+        if AMBIGUOUS.search(original) or not (
+            re.search(
+                r"\b(what|how|why|where|describe|explain|summarize|tell|risks?|disclosure|compare|discussion|strategy|challenge)\b",
+                original, re.I,
+            )
+            or (re.search(r"\bwhich\b", original, re.I)
+                and (NARRATIVE.search(original) or DOC_REQUEST.search(original)))
         ):
             return Route(
                 Plan(intent="clarification_needed"),

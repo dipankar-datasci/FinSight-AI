@@ -85,18 +85,28 @@ _SELECTION_EQUIVALENTS = {
     "dependency": "depend",
     "dependent": "depend",
     "forecast": "predict",
+    "abus": "misus",
 }
 # When topic coverage is tied, prefer evidence that explicitly describes a
 # requested relationship or activity over evidence containing only its context.
-_RELATIONSHIP_TERMS = frozenset({"depend", "predict", "handl"})
+_RELATIONSHIP_TERMS = frozenset({"depend", "predict", "handl", "misus"})
 
 
 def _selection_term(word):
     return _SELECTION_EQUIVALENTS.get(word, word)
 
 
+# Match explicit misuse relationships even when the source uses a phrase
+# rather than the word "misuse". This affects only sentence selection,
+# not retrieval, and supplies no issuer- or benchmark-specific knowledge.
+_IMPROPER_USE = re.compile(r"\bimproper\s+(?:use|purposes?)\b", re.I)
+
+
 def _selection_words(text, scope_words=()):
-    return [_selection_term(w) for w in topic_words(text, scope_words)]
+    words = [_selection_term(w) for w in topic_words(text, scope_words)]
+    if "misus" not in words and _IMPROPER_USE.search(text):
+        words.append("misus")
+    return words
 
 
 def _topic_coverage(terms, words):
@@ -123,7 +133,7 @@ def relevant(question, text, section=None, scope_words=()):
     if not terms:
         # Only a genuinely broad risk-disclosure request may use generic excerpts.
         return section == "1a" and bool(re.search(r"\b(risks?|disclosures?|risk factors)\b", question, re.I))
-    hits = terms.intersection(_selection_term(_stem(w)) for w in _words(text))
+    hits = terms.intersection(_selection_words(text, scope_words))
     # For a specific cyber question, incidental product/technology terms
     # alone are not enough. Common security incident wording is accepted.
     if "cyber" in terms and "cyber" not in hits and not _has_cyber_context(text):
