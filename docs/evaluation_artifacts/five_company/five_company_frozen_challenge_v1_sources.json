@@ -1,0 +1,1616 @@
+{
+  "benchmark": "five_company_frozen_challenge_v1",
+  "benchmark_role": "frozen_challenge",
+  "snapshot": "sec_five_fy22_24",
+  "dataset_kind": "sec",
+  "scoring_version": "strict-v2",
+  "case_sha256": "a909d81c7802575d2e470184f403c14f2b17b0785c74a9143a1d8314f3d55fd7",
+  "case_count": 30,
+  "by_family": {
+    "numeric": 12,
+    "comparison": 4,
+    "narrative": 5,
+    "mixed": 3,
+    "risk_delta": 2,
+    "abstention": 4
+  },
+  "numeric_labels": 25,
+  "passage_labels": 12,
+  "source_packet_sha256": "e811bc6d55d29930d34a330eb37318e4261f9c83f2b287b4f32b54cb8e53b3ea",
+  "source_packet_bytes": 214437,
+  "reference_review": "AI-assisted source review of original SEC Company Facts observations and original 10-K excerpts collected by the user; not independent human/external audit.",
+  "numeric_policy": "Check annual filing accession, fiscal period end, filing date, form, USD unit, duration, and unique value. Ratios calculated with Decimal; source operands recorded. No FinSight normalized fact values or predictions used for these labels.",
+  "passage_policy": "Select specific supporting substrings from raw filing sentences whose exact full text was confirmed in Item 1A chunks by the collector. Chunk IDs are corpus-presence checks, not retrieval results.",
+  "scope_policy": "Expected abstentions follow the documented product contract rather than source values.",
+  "freeze_policy": "No FinSight query, scoring or retrieval was run on these cases before freezing. Do not edit questions, expected labels, or product code in response to the initial results and still describe a rerun as unseen. Keep initial predictions and results.",
+  "limitations": [
+    "Same five issuers and filing corpus as development; not a test on unseen issuers or independent documents.",
+    "Questions are author-selected, not a random sample of financial user traffic.",
+    "Narrative exact-passage scoring can penalize alternate correct source excerpts; manually inspect misses without changing the frozen score.",
+    "None of the exact questions matches previously supplied committed benchmark/routing cases; 25 numeric reference cells do not overlap the original 30-case benchmark.",
+    "Raw source packet contains original SEC observations and excerpts, not independent human re-verification of every full filing."
+  ],
+  "references": [
+    {
+      "case_id": "five-frozen-v1-01",
+      "numeric_references": [
+        {
+          "label": {
+            "ticker": "AAPL",
+            "fiscal_year": 2024,
+            "metric": "cash_and_equivalents",
+            "value": "29943000000",
+            "unit": "USD",
+            "tolerance": "0"
+          },
+          "formula": null,
+          "source_inputs": [
+            {
+              "ticker": "AAPL",
+              "company": "Apple Inc.",
+              "fiscal_year": 2024,
+              "period_end": "2024-09-28",
+              "accession": "0000320193-24-000123",
+              "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000032019324000123/aapl-20240928.htm",
+              "filed_date": "2024-11-01",
+              "sha256": "a564fb59ec0cc23aee52ba57ee8e12a5d67adf9f302144f9044ed6f4ef637da7",
+              "companyfacts_url": "https://data.sec.gov/api/xbrl/companyfacts/CIK0000320193.json",
+              "companyfacts_sha256": "f085735b4d08fb116ade18d24247ffabe11df8eb52eae6556b165831f15ef1ad",
+              "metric": "cash_and_equivalents",
+              "observations": [
+                {
+                  "concept": "us-gaap:CashAndCashEquivalentsAtCarryingValue",
+                  "label": "Cash and Cash Equivalents, at Carrying Value",
+                  "unit": "USD",
+                  "observation": {
+                    "end": "2024-09-28",
+                    "val": 29943000000,
+                    "accn": "0000320193-24-000123",
+                    "fy": 2024,
+                    "fp": "FY",
+                    "form": "10-K",
+                    "filed": "2024-11-01"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "passage_references": []
+    },
+    {
+      "case_id": "five-frozen-v1-02",
+      "numeric_references": [
+        {
+          "label": {
+            "ticker": "AAPL",
+            "fiscal_year": 2023,
+            "metric": "operating_income",
+            "value": "114301000000",
+            "unit": "USD",
+            "tolerance": "0"
+          },
+          "formula": null,
+          "source_inputs": [
+            {
+              "ticker": "AAPL",
+              "company": "Apple Inc.",
+              "fiscal_year": 2023,
+              "period_end": "2023-09-30",
+              "accession": "0000320193-23-000106",
+              "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000032019323000106/aapl-20230930.htm",
+              "filed_date": "2023-11-03",
+              "sha256": "7e6125f87144dcd9d7b2604226ba29815c61435a509da82930bf40d8658b4e4d",
+              "companyfacts_url": "https://data.sec.gov/api/xbrl/companyfacts/CIK0000320193.json",
+              "companyfacts_sha256": "f085735b4d08fb116ade18d24247ffabe11df8eb52eae6556b165831f15ef1ad",
+              "metric": "operating_income",
+              "observations": [
+                {
+                  "concept": "us-gaap:OperatingIncomeLoss",
+                  "label": "Operating Income (Loss)",
+                  "unit": "USD",
+                  "observation": {
+                    "start": "2022-09-25",
+                    "end": "2023-09-30",
+                    "val": 114301000000,
+                    "accn": "0000320193-23-000106",
+                    "fy": 2023,
+                    "fp": "FY",
+                    "form": "10-K",
+                    "filed": "2023-11-03"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "passage_references": []
+    },
+    {
+      "case_id": "five-frozen-v1-03",
+      "numeric_references": [
+        {
+          "label": {
+            "ticker": "MSFT",
+            "fiscal_year": 2023,
+            "metric": "current_liabilities",
+            "value": "104149000000",
+            "unit": "USD",
+            "tolerance": "0"
+          },
+          "formula": null,
+          "source_inputs": [
+            {
+              "ticker": "MSFT",
+              "company": "MICROSOFT CORP",
+              "fiscal_year": 2023,
+              "period_end": "2023-06-30",
+              "accession": "0000950170-23-035122",
+              "source_url": "https://www.sec.gov/Archives/edgar/data/789019/000095017023035122/msft-20230630.htm",
+              "filed_date": "2023-07-27",
+              "sha256": "4161523d0cb7bc5ee61b49e453a6432995629440efbcf63219593ee23e9b2697",
+              "companyfacts_url": "https://data.sec.gov/api/xbrl/companyfacts/CIK0000789019.json",
+              "companyfacts_sha256": "8c1903c041f5c27e86ed15f37debb1f41882b7904bba129ef9edc76478b1e8ea",
+              "metric": "current_liabilities",
+              "observations": [
+                {
+                  "concept": "us-gaap:LiabilitiesCurrent",
+                  "label": "Liabilities, Current",
+                  "unit": "USD",
+                  "observation": {
+                    "end": "2023-06-30",
+                    "val": 104149000000,
+                    "accn": "0000950170-23-035122",
+                    "fy": 2023,
+                    "fp": "FY",
+                    "form": "10-K",
+                    "filed": "2023-07-27"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "passage_references": []
+    },
+    {
+      "case_id": "five-frozen-v1-04",
+      "numeric_references": [
+        {
+          "label": {
+            "ticker": "GOOGL",
+            "fiscal_year": 2024,
+            "metric": "net_income",
+            "value": "100118000000",
+            "unit": "USD",
+            "tolerance": "0"
+          },
+          "formula": null,
+          "source_inputs": [
+            {
+              "ticker": "GOOGL",
+              "company": "Alphabet Inc.",
+              "fiscal_year": 2024,
+              "period_end": "2024-12-31",
+              "accession": "0001652044-25-000014",
+              "source_url": "https://www.sec.gov/Archives/edgar/data/1652044/000165204425000014/goog-20241231.htm",
+              "filed_date": "2025-02-05",
+              "sha256": "026a3cd85aeb23e0e7f2174eb2820e96c8cb64b1bd570a1cb23c89287dc83869",
+              "companyfacts_url": "https://data.sec.gov/api/xbrl/companyfacts/CIK0001652044.json",
+              "companyfacts_sha256": "e4b7685f57b8d6fc9be74c23dc891dfd81de5716d0551338914385fa11bf43a6",
+              "metric": "net_income",
+              "observations": [
+                {
+                  "concept": "us-gaap:NetIncomeLoss",
+                  "label": "Net Income (Loss) Attributable to Parent",
+                  "unit": "USD",
+                  "observation": {
+                    "start": "2024-01-01",
+                    "end": "2024-12-31",
+                    "val": 100118000000,
+                    "accn": "0001652044-25-000014",
+                    "fy": 2024,
+                    "fp": "FY",
+                    "form": "10-K",
+                    "filed": "2025-02-05"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "passage_references": []
+    },
+    {
+      "case_id": "five-frozen-v1-05",
+      "numeric_references": [
+        {
+          "label": {
+            "ticker": "GOOGL",
+            "fiscal_year": 2022,
+            "metric": "operating_cash_flow",
+            "value": "91495000000",
+            "unit": "USD",
+            "tolerance": "0"
+          },
+          "formula": null,
+          "source_inputs": [
+            {
+              "ticker": "GOOGL",
+              "company": "Alphabet Inc.",
+              "fiscal_year": 2022,
+              "period_end": "2022-12-31",
+              "accession": "0001652044-23-000016",
+              "source_url": "https://www.sec.gov/Archives/edgar/data/1652044/000165204423000016/goog-20221231.htm",
+              "filed_date": "2023-02-03",
+              "sha256": "69912dc2b32a44e94c5ac125de63ac772d9c50e035e4eb6197215c138aaa731f",
+              "companyfacts_url": "https://data.sec.gov/api/xbrl/companyfacts/CIK0001652044.json",
+              "companyfacts_sha256": "e4b7685f57b8d6fc9be74c23dc891dfd81de5716d0551338914385fa11bf43a6",
+              "metric": "operating_cash_flow",
+              "observations": [
+                {
+                  "concept": "us-gaap:NetCashProvidedByUsedInOperatingActivities",
+                  "label": "Net Cash Provided by (Used in) Operating Activities",
+                  "unit": "USD",
+                  "observation": {
+                    "start": "2022-01-01",
+                    "end": "2022-12-31",
+                    "val": 91495000000,
+                    "accn": "0001652044-23-000016",
+                    "fy": 2022,
+                    "fp": "FY",
+                    "form": "10-K",
+                    "filed": "2023-02-03"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "passage_references": []
+    },
+    {
+      "case_id": "five-frozen-v1-06",
+      "numeric_references": [
+        {
+          "label": {
+            "ticker": "AMZN",
+            "fiscal_year": 2022,
+            "metric": "net_income",
+            "value": "-2722000000",
+            "unit": "USD",
+            "tolerance": "0"
+          },
+          "formula": null,
+          "source_inputs": [
+            {
+              "ticker": "AMZN",
+              "company": "AMAZON COM INC",
+              "fiscal_year": 2022,
+              "period_end": "2022-12-31",
+              "accession": "0001018724-23-000004",
+              "source_url": "https://www.sec.gov/Archives/edgar/data/1018724/000101872423000004/amzn-20221231.htm",
+              "filed_date": "2023-02-03",
+              "sha256": "c294eb17884002b805d959d9354174645679e37c846cc0484b867701b980f7c8",
+              "companyfacts_url": "https://data.sec.gov/api/xbrl/companyfacts/CIK0001018724.json",
+              "companyfacts_sha256": "acddb7c0a6973a1fd08372de3b292298a34eae7f42a7eedc4bdebd3ac659c8fd",
+              "metric": "net_income",
+              "observations": [
+                {
+                  "concept": "us-gaap:NetIncomeLoss",
+                  "label": "Net Income (Loss) Attributable to Parent",
+                  "unit": "USD",
+                  "observation": {
+                    "start": "2022-01-01",
+                    "end": "2022-12-31",
+                    "val": -2722000000,
+                    "accn": "0001018724-23-000004",
+                    "fy": 2022,
+                    "fp": "FY",
+                    "form": "10-K",
+                    "filed": "2023-02-03"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "passage_references": []
+    },
+    {
+      "case_id": "five-frozen-v1-07",
+      "numeric_references": [
+        {
+          "label": {
+            "ticker": "AAPL",
+            "fiscal_year": 2024,
+            "metric": "total_liabilities",
+            "value": "308030000000",
+            "unit": "USD",
+            "tolerance": "0"
+          },
+          "formula": null,
+          "source_inputs": [
+            {
+              "ticker": "AAPL",
+              "company": "Apple Inc.",
+              "fiscal_year": 2024,
+              "period_end": "2024-09-28",
+              "accession": "0000320193-24-000123",
+              "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000032019324000123/aapl-20240928.htm",
+              "filed_date": "2024-11-01",
+              "sha256": "a564fb59ec0cc23aee52ba57ee8e12a5d67adf9f302144f9044ed6f4ef637da7",
+              "companyfacts_url": "https://data.sec.gov/api/xbrl/companyfacts/CIK0000320193.json",
+              "companyfacts_sha256": "f085735b4d08fb116ade18d24247ffabe11df8eb52eae6556b165831f15ef1ad",
+              "metric": "total_liabilities",
+              "observations": [
+                {
+                  "concept": "us-gaap:Liabilities",
+                  "label": "Liabilities",
+                  "unit": "USD",
+                  "observation": {
+                    "end": "2024-09-28",
+                    "val": 308030000000,
+                    "accn": "0000320193-24-000123",
+                    "fy": 2024,
+                    "fp": "FY",
+                    "form": "10-K",
+                    "filed": "2024-11-01"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "passage_references": []
+    },
+    {
+      "case_id": "five-frozen-v1-08",
+      "numeric_references": [
+        {
+          "label": {
+            "ticker": "META",
+            "fiscal_year": 2024,
+            "metric": "current_liabilities",
+            "value": "33596000000",
+            "unit": "USD",
+            "tolerance": "0"
+          },
+          "formula": null,
+          "source_inputs": [
+            {
+              "ticker": "META",
+              "company": "Meta Platforms, Inc.",
+              "fiscal_year": 2024,
+              "period_end": "2024-12-31",
+              "accession": "0001326801-25-000017",
+              "source_url": "https://www.sec.gov/Archives/edgar/data/1326801/000132680125000017/meta-20241231.htm",
+              "filed_date": "2025-01-30",
+              "sha256": "632b098d28b09dc2b718ad163f79a136817812538139f408482cecbc73ac2838",
+              "companyfacts_url": "https://data.sec.gov/api/xbrl/companyfacts/CIK0001326801.json",
+              "companyfacts_sha256": "f8e539cea9d363752df2f9bb33078c19ae897ff7f34d49fe4d9a732d032b94f7",
+              "metric": "current_liabilities",
+              "observations": [
+                {
+                  "concept": "us-gaap:LiabilitiesCurrent",
+                  "label": "Liabilities, Current",
+                  "unit": "USD",
+                  "observation": {
+                    "end": "2024-12-31",
+                    "val": 33596000000,
+                    "accn": "0001326801-25-000017",
+                    "fy": 2024,
+                    "fp": "FY",
+                    "form": "10-K",
+                    "filed": "2025-01-30"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "passage_references": []
+    },
+    {
+      "case_id": "five-frozen-v1-09",
+      "numeric_references": [
+        {
+          "label": {
+            "ticker": "AAPL",
+            "fiscal_year": 2023,
+            "metric": "revenue_growth_pct",
+            "value": "-2.80",
+            "unit": "percent",
+            "tolerance": "0.01"
+          },
+          "formula": "(current revenue - prior revenue) / prior revenue * 100",
+          "source_inputs": [
+            {
+              "ticker": "AAPL",
+              "company": "Apple Inc.",
+              "fiscal_year": 2023,
+              "period_end": "2023-09-30",
+              "accession": "0000320193-23-000106",
+              "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000032019323000106/aapl-20230930.htm",
+              "filed_date": "2023-11-03",
+              "sha256": "7e6125f87144dcd9d7b2604226ba29815c61435a509da82930bf40d8658b4e4d",
+              "companyfacts_url": "https://data.sec.gov/api/xbrl/companyfacts/CIK0000320193.json",
+              "companyfacts_sha256": "f085735b4d08fb116ade18d24247ffabe11df8eb52eae6556b165831f15ef1ad",
+              "metric": "revenue",
+              "observations": [
+                {
+                  "concept": "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax",
+                  "label": "Revenue from Contract with Customer, Excluding Assessed Tax",
+                  "unit": "USD",
+                  "observation": {
+                    "start": "2022-09-25",
+                    "end": "2023-09-30",
+                    "val": 383285000000,
+                    "accn": "0000320193-23-000106",
+                    "fy": 2023,
+                    "fp": "FY",
+                    "form": "10-K",
+                    "filed": "2023-11-03"
+                  }
+                }
+              ]
+            },
+            {
+              "ticker": "AAPL",
+              "company": "Apple Inc.",
+              "fiscal_year": 2022,
+              "period_end": "2022-09-24",
+              "accession": "0000320193-22-000108",
+              "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000032019322000108/aapl-20220924.htm",
+              "filed_date": "2022-10-28",
+              "sha256": "c7b3633b2b6c723ecaf471fa7c2f1820ac598ffd20e78a1e4f0cf147623dad13",
+              "companyfacts_url": "https://data.sec.gov/api/xbrl/companyfacts/CIK0000320193.json",
+              "companyfacts_sha256": "f085735b4d08fb116ade18d24247ffabe11df8eb52eae6556b165831f15ef1ad",
+              "metric": "revenue",
+              "observations": [
+                {
+                  "concept": "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax",
+                  "label": "Revenue from Contract with Customer, Excluding Assessed Tax",
+                  "unit": "USD",
+                  "observation": {
+                    "start": "2021-09-26",
+                    "end": "2022-09-24",
+                    "val": 394328000000,
+                    "accn": "0000320193-22-000108",
+                    "fy": 2022,
+                    "fp": "FY",
+                    "form": "10-K",
+                    "filed": "2022-10-28"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "passage_references": []
+    },
+    {
+      "case_id": "five-frozen-v1-10",
+      "numeric_references": [
+        {
+          "label": {
+            "ticker": "MSFT",
+            "fiscal_year": 2024,
+            "metric": "net_margin_pct",
+            "value": "35.96",
+            "unit": "percent",
+            "tolerance": "0.01"
+          },
+          "formula": "net income / revenue * 100",
+          "source_inputs": [
+            {
+              "ticker": "MSFT",
+              "company": "MICROSOFT CORP",
+              "fiscal_year": 2024,
+              "period_end": "2024-06-30",
+              "accession": "0000950170-24-087843",
+              "source_url": "https://www.sec.gov/Archives/edgar/data/789019/000095017024087843/msft-20240630.htm",
+              "filed_date": "2024-07-30",
+              "sha256": "475c74b8fa888353c130cb450c6c7a9af3a9c073709e33d255ce448400f3de96",
+              "companyfacts_url": "https://data.sec.gov/api/xbrl/companyfacts/CIK0000789019.json",
+              "companyfacts_sha256": "8c1903c041f5c27e86ed15f37debb1f41882b7904bba129ef9edc76478b1e8ea",
+              "metric": "net_income",
+              "observations": [
+                {
+                  "concept": "us-gaap:NetIncomeLoss",
+                  "label": "Net Income (Loss) Attributable to Parent",
+                  "unit": "USD",
+                  "observation": {
+                    "start": "2023-07-01",
+                    "end": "2024-06-30",
+                    "val": 88136000000,
+                    "accn": "0000950170-24-087843",
+                    "fy": 2024,
+                    "fp": "FY",
+                    "form": "10-K",
+                    "filed": "2024-07-30"
+                  }
+                }
+              ]
+            },
+            {
+              "ticker": "MSFT",
+              "company": "MICROSOFT CORP",
+              "fiscal_year": 2024,
+              "period_end": "2024-06-30",
+              "accession": "0000950170-24-087843",
+              "source_url": "https://www.sec.gov/Archives/edgar/data/789019/000095017024087843/msft-20240630.htm",
+              "filed_date": "2024-07-30",
+              "sha256": "475c74b8fa888353c130cb450c6c7a9af3a9c073709e33d255ce448400f3de96",
+              "companyfacts_url": "https://data.sec.gov/api/xbrl/companyfacts/CIK0000789019.json",
+              "companyfacts_sha256": "8c1903c041f5c27e86ed15f37debb1f41882b7904bba129ef9edc76478b1e8ea",
+              "metric": "revenue",
+              "observations": [
+                {
+                  "concept": "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax",
+                  "label": "Revenue from Contract with Customer, Excluding Assessed Tax",
+                  "unit": "USD",
+                  "observation": {
+                    "start": "2023-07-01",
+                    "end": "2024-06-30",
+                    "val": 245122000000,
+                    "accn": "0000950170-24-087843",
+                    "fy": 2024,
+                    "fp": "FY",
+                    "form": "10-K",
+                    "filed": "2024-07-30"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "passage_references": []
+    },
+    {
+      "case_id": "five-frozen-v1-11",
+      "numeric_references": [
+        {
+          "label": {
+            "ticker": "GOOGL",
+            "fiscal_year": 2024,
+            "metric": "current_ratio",
+            "value": "1.84",
+            "unit": "ratio",
+            "tolerance": "0.01"
+          },
+          "formula": "current assets / current liabilities",
+          "source_inputs": [
+            {
+              "ticker": "GOOGL",
+              "company": "Alphabet Inc.",
+              "fiscal_year": 2024,
+              "period_end": "2024-12-31",
+              "accession": "0001652044-25-000014",
+              "source_url": "https://www.sec.gov/Archives/edgar/data/1652044/000165204425000014/goog-20241231.htm",
+              "filed_date": "2025-02-05",
+              "sha256": "026a3cd85aeb23e0e7f2174eb2820e96c8cb64b1bd570a1cb23c89287dc83869",
+              "companyfacts_url": "https://data.sec.gov/api/xbrl/companyfacts/CIK0001652044.json",
+              "companyfacts_sha256": "e4b7685f57b8d6fc9be74c23dc891dfd81de5716d0551338914385fa11bf43a6",
+              "metric": "current_assets",
+              "observations": [
+                {
+                  "concept": "us-gaap:AssetsCurrent",
+                  "label": "Assets, Current",
+                  "unit": "USD",
+                  "observation": {
+                    "end": "2024-12-31",
+                    "val": 163711000000,
+                    "accn": "0001652044-25-000014",
+                    "fy": 2024,
+                    "fp": "FY",
+                    "form": "10-K",
+                    "filed": "2025-02-05"
+                  }
+                }
+              ]
+            },
+            {
+              "ticker": "GOOGL",
+              "company": "Alphabet Inc.",
+              "fiscal_year": 2024,
+              "period_end": "2024-12-31",
+              "accession": "0001652044-25-000014",
+              "source_url": "https://www.sec.gov/Archives/edgar/data/1652044/000165204425000014/goog-20241231.htm",
+              "filed_date": "2025-02-05",
+              "sha256": "026a3cd85aeb23e0e7f2174eb2820e96c8cb64b1bd570a1cb23c89287dc83869",
+              "companyfacts_url": "https://data.sec.gov/api/xbrl/companyfacts/CIK0001652044.json",
+              "companyfacts_sha256": "e4b7685f57b8d6fc9be74c23dc891dfd81de5716d0551338914385fa11bf43a6",
+              "metric": "current_liabilities",
+              "observations": [
+                {
+                  "concept": "us-gaap:LiabilitiesCurrent",
+                  "label": "Liabilities, Current",
+                  "unit": "USD",
+                  "observation": {
+                    "end": "2024-12-31",
+                    "val": 89122000000,
+                    "accn": "0001652044-25-000014",
+                    "fy": 2024,
+                    "fp": "FY",
+                    "form": "10-K",
+                    "filed": "2025-02-05"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "passage_references": []
+    },
+    {
+      "case_id": "five-frozen-v1-12",
+      "numeric_references": [
+        {
+          "label": {
+            "ticker": "META",
+            "fiscal_year": 2024,
+            "metric": "operating_margin_pct",
+            "value": "42.18",
+            "unit": "percent",
+            "tolerance": "0.01"
+          },
+          "formula": "operating income / revenue * 100",
+          "source_inputs": [
+            {
+              "ticker": "META",
+              "company": "Meta Platforms, Inc.",
+              "fiscal_year": 2024,
+              "period_end": "2024-12-31",
+              "accession": "0001326801-25-000017",
+              "source_url": "https://www.sec.gov/Archives/edgar/data/1326801/000132680125000017/meta-20241231.htm",
+              "filed_date": "2025-01-30",
+              "sha256": "632b098d28b09dc2b718ad163f79a136817812538139f408482cecbc73ac2838",
+              "companyfacts_url": "https://data.sec.gov/api/xbrl/companyfacts/CIK0001326801.json",
+              "companyfacts_sha256": "f8e539cea9d363752df2f9bb33078c19ae897ff7f34d49fe4d9a732d032b94f7",
+              "metric": "operating_income",
+              "observations": [
+                {
+                  "concept": "us-gaap:OperatingIncomeLoss",
+                  "label": "Operating Income (Loss)",
+                  "unit": "USD",
+                  "observation": {
+                    "start": "2024-01-01",
+                    "end": "2024-12-31",
+                    "val": 69380000000,
+                    "accn": "0001326801-25-000017",
+                    "fy": 2024,
+                    "fp": "FY",
+                    "form": "10-K",
+                    "filed": "2025-01-30"
+                  }
+                }
+              ]
+            },
+            {
+              "ticker": "META",
+              "company": "Meta Platforms, Inc.",
+              "fiscal_year": 2024,
+              "period_end": "2024-12-31",
+              "accession": "0001326801-25-000017",
+              "source_url": "https://www.sec.gov/Archives/edgar/data/1326801/000132680125000017/meta-20241231.htm",
+              "filed_date": "2025-01-30",
+              "sha256": "632b098d28b09dc2b718ad163f79a136817812538139f408482cecbc73ac2838",
+              "companyfacts_url": "https://data.sec.gov/api/xbrl/companyfacts/CIK0001326801.json",
+              "companyfacts_sha256": "f8e539cea9d363752df2f9bb33078c19ae897ff7f34d49fe4d9a732d032b94f7",
+              "metric": "revenue",
+              "observations": [
+                {
+                  "concept": "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax",
+                  "label": "Revenue from Contract with Customer, Excluding Assessed Tax",
+                  "unit": "USD",
+                  "observation": {
+                    "start": "2024-01-01",
+                    "end": "2024-12-31",
+                    "val": 164501000000,
+                    "accn": "0001326801-25-000017",
+                    "fy": 2024,
+                    "fp": "FY",
+                    "form": "10-K",
+                    "filed": "2025-01-30"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "passage_references": []
+    },
+    {
+      "case_id": "five-frozen-v1-13",
+      "numeric_references": [
+        {
+          "label": {
+            "ticker": "AAPL",
+            "fiscal_year": 2022,
+            "metric": "operating_income",
+            "value": "119437000000",
+            "unit": "USD",
+            "tolerance": "0"
+          },
+          "formula": null,
+          "source_inputs": [
+            {
+              "ticker": "AAPL",
+              "company": "Apple Inc.",
+              "fiscal_year": 2022,
+              "period_end": "2022-09-24",
+              "accession": "0000320193-22-000108",
+              "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000032019322000108/aapl-20220924.htm",
+              "filed_date": "2022-10-28",
+              "sha256": "c7b3633b2b6c723ecaf471fa7c2f1820ac598ffd20e78a1e4f0cf147623dad13",
+              "companyfacts_url": "https://data.sec.gov/api/xbrl/companyfacts/CIK0000320193.json",
+              "companyfacts_sha256": "f085735b4d08fb116ade18d24247ffabe11df8eb52eae6556b165831f15ef1ad",
+              "metric": "operating_income",
+              "observations": [
+                {
+                  "concept": "us-gaap:OperatingIncomeLoss",
+                  "label": "Operating Income (Loss)",
+                  "unit": "USD",
+                  "observation": {
+                    "start": "2021-09-26",
+                    "end": "2022-09-24",
+                    "val": 119437000000,
+                    "accn": "0000320193-22-000108",
+                    "fy": 2022,
+                    "fp": "FY",
+                    "form": "10-K",
+                    "filed": "2022-10-28"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "label": {
+            "ticker": "MSFT",
+            "fiscal_year": 2022,
+            "metric": "operating_income",
+            "value": "83383000000",
+            "unit": "USD",
+            "tolerance": "0"
+          },
+          "formula": null,
+          "source_inputs": [
+            {
+              "ticker": "MSFT",
+              "company": "MICROSOFT CORP",
+              "fiscal_year": 2022,
+              "period_end": "2022-06-30",
+              "accession": "0001564590-22-026876",
+              "source_url": "https://www.sec.gov/Archives/edgar/data/789019/000156459022026876/msft-10k_20220630.htm",
+              "filed_date": "2022-07-28",
+              "sha256": "97e4e92b64251fad62f0909602f0b0d7c7f22e0f2d233fa871dea73cf10c6524",
+              "companyfacts_url": "https://data.sec.gov/api/xbrl/companyfacts/CIK0000789019.json",
+              "companyfacts_sha256": "8c1903c041f5c27e86ed15f37debb1f41882b7904bba129ef9edc76478b1e8ea",
+              "metric": "operating_income",
+              "observations": [
+                {
+                  "concept": "us-gaap:OperatingIncomeLoss",
+                  "label": "Operating Income (Loss)",
+                  "unit": "USD",
+                  "observation": {
+                    "start": "2021-07-01",
+                    "end": "2022-06-30",
+                    "val": 83383000000,
+                    "accn": "0001564590-22-026876",
+                    "fy": 2022,
+                    "fp": "FY",
+                    "form": "10-K",
+                    "filed": "2022-07-28"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "label": {
+            "ticker": "GOOGL",
+            "fiscal_year": 2022,
+            "metric": "operating_income",
+            "value": "74842000000",
+            "unit": "USD",
+            "tolerance": "0"
+          },
+          "formula": null,
+          "source_inputs": [
+            {
+              "ticker": "GOOGL",
+              "company": "Alphabet Inc.",
+              "fiscal_year": 2022,
+              "period_end": "2022-12-31",
+              "accession": "0001652044-23-000016",
+              "source_url": "https://www.sec.gov/Archives/edgar/data/1652044/000165204423000016/goog-20221231.htm",
+              "filed_date": "2023-02-03",
+              "sha256": "69912dc2b32a44e94c5ac125de63ac772d9c50e035e4eb6197215c138aaa731f",
+              "companyfacts_url": "https://data.sec.gov/api/xbrl/companyfacts/CIK0001652044.json",
+              "companyfacts_sha256": "e4b7685f57b8d6fc9be74c23dc891dfd81de5716d0551338914385fa11bf43a6",
+              "metric": "operating_income",
+              "observations": [
+                {
+                  "concept": "us-gaap:OperatingIncomeLoss",
+                  "label": "Operating Income (Loss)",
+                  "unit": "USD",
+                  "observation": {
+                    "start": "2022-01-01",
+                    "end": "2022-12-31",
+                    "val": 74842000000,
+                    "accn": "0001652044-23-000016",
+                    "fy": 2022,
+                    "fp": "FY",
+                    "form": "10-K",
+                    "filed": "2023-02-03"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "passage_references": []
+    },
+    {
+      "case_id": "five-frozen-v1-14",
+      "numeric_references": [
+        {
+          "label": {
+            "ticker": "AMZN",
+            "fiscal_year": 2022,
+            "metric": "cash_and_equivalents",
+            "value": "53888000000",
+            "unit": "USD",
+            "tolerance": "0"
+          },
+          "formula": null,
+          "source_inputs": [
+            {
+              "ticker": "AMZN",
+              "company": "AMAZON COM INC",
+              "fiscal_year": 2022,
+              "period_end": "2022-12-31",
+              "accession": "0001018724-23-000004",
+              "source_url": "https://www.sec.gov/Archives/edgar/data/1018724/000101872423000004/amzn-20221231.htm",
+              "filed_date": "2023-02-03",
+              "sha256": "c294eb17884002b805d959d9354174645679e37c846cc0484b867701b980f7c8",
+              "companyfacts_url": "https://data.sec.gov/api/xbrl/companyfacts/CIK0001018724.json",
+              "companyfacts_sha256": "acddb7c0a6973a1fd08372de3b292298a34eae7f42a7eedc4bdebd3ac659c8fd",
+              "metric": "cash_and_equivalents",
+              "observations": [
+                {
+                  "concept": "us-gaap:CashAndCashEquivalentsAtCarryingValue",
+                  "label": "Cash and Cash Equivalents, at Carrying Value",
+                  "unit": "USD",
+                  "observation": {
+                    "end": "2022-12-31",
+                    "val": 53888000000,
+                    "accn": "0001018724-23-000004",
+                    "fy": 2022,
+                    "fp": "FY",
+                    "form": "10-K",
+                    "filed": "2023-02-03"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "label": {
+            "ticker": "AMZN",
+            "fiscal_year": 2024,
+            "metric": "cash_and_equivalents",
+            "value": "78779000000",
+            "unit": "USD",
+            "tolerance": "0"
+          },
+          "formula": null,
+          "source_inputs": [
+            {
+              "ticker": "AMZN",
+              "company": "AMAZON COM INC",
+              "fiscal_year": 2024,
+              "period_end": "2024-12-31",
+              "accession": "0001018724-25-000004",
+              "source_url": "https://www.sec.gov/Archives/edgar/data/1018724/000101872425000004/amzn-20241231.htm",
+              "filed_date": "2025-02-07",
+              "sha256": "36f81d11f20572ebe34d859dfba212c9f8dd9a7cfaa75ceec82af73a5d97960b",
+              "companyfacts_url": "https://data.sec.gov/api/xbrl/companyfacts/CIK0001018724.json",
+              "companyfacts_sha256": "acddb7c0a6973a1fd08372de3b292298a34eae7f42a7eedc4bdebd3ac659c8fd",
+              "metric": "cash_and_equivalents",
+              "observations": [
+                {
+                  "concept": "us-gaap:CashAndCashEquivalentsAtCarryingValue",
+                  "label": "Cash and Cash Equivalents, at Carrying Value",
+                  "unit": "USD",
+                  "observation": {
+                    "end": "2024-12-31",
+                    "val": 78779000000,
+                    "accn": "0001018724-25-000004",
+                    "fy": 2024,
+                    "fp": "FY",
+                    "form": "10-K",
+                    "filed": "2025-02-07"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "passage_references": []
+    },
+    {
+      "case_id": "five-frozen-v1-15",
+      "numeric_references": [
+        {
+          "label": {
+            "ticker": "META",
+            "fiscal_year": 2022,
+            "metric": "current_assets",
+            "value": "59549000000",
+            "unit": "USD",
+            "tolerance": "0"
+          },
+          "formula": null,
+          "source_inputs": [
+            {
+              "ticker": "META",
+              "company": "Meta Platforms, Inc.",
+              "fiscal_year": 2022,
+              "period_end": "2022-12-31",
+              "accession": "0001326801-23-000013",
+              "source_url": "https://www.sec.gov/Archives/edgar/data/1326801/000132680123000013/meta-20221231.htm",
+              "filed_date": "2023-02-02",
+              "sha256": "39c659378dfbe2a0d7949bfd206bc6a89044167dded65cab6abbd5670dcce98a",
+              "companyfacts_url": "https://data.sec.gov/api/xbrl/companyfacts/CIK0001326801.json",
+              "companyfacts_sha256": "f8e539cea9d363752df2f9bb33078c19ae897ff7f34d49fe4d9a732d032b94f7",
+              "metric": "current_assets",
+              "observations": [
+                {
+                  "concept": "us-gaap:AssetsCurrent",
+                  "label": "Assets, Current",
+                  "unit": "USD",
+                  "observation": {
+                    "end": "2022-12-31",
+                    "val": 59549000000,
+                    "accn": "0001326801-23-000013",
+                    "fy": 2022,
+                    "fp": "FY",
+                    "form": "10-K",
+                    "filed": "2023-02-02"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "label": {
+            "ticker": "META",
+            "fiscal_year": 2023,
+            "metric": "current_assets",
+            "value": "85365000000",
+            "unit": "USD",
+            "tolerance": "0"
+          },
+          "formula": null,
+          "source_inputs": [
+            {
+              "ticker": "META",
+              "company": "Meta Platforms, Inc.",
+              "fiscal_year": 2023,
+              "period_end": "2023-12-31",
+              "accession": "0001326801-24-000012",
+              "source_url": "https://www.sec.gov/Archives/edgar/data/1326801/000132680124000012/meta-20231231.htm",
+              "filed_date": "2024-02-02",
+              "sha256": "b60db5dcf5dc9fd4c11aff4b7a01dfeb6c9ba0c5c28a4739464dc2f315e476b8",
+              "companyfacts_url": "https://data.sec.gov/api/xbrl/companyfacts/CIK0001326801.json",
+              "companyfacts_sha256": "f8e539cea9d363752df2f9bb33078c19ae897ff7f34d49fe4d9a732d032b94f7",
+              "metric": "current_assets",
+              "observations": [
+                {
+                  "concept": "us-gaap:AssetsCurrent",
+                  "label": "Assets, Current",
+                  "unit": "USD",
+                  "observation": {
+                    "end": "2023-12-31",
+                    "val": 85365000000,
+                    "accn": "0001326801-24-000012",
+                    "fy": 2023,
+                    "fp": "FY",
+                    "form": "10-K",
+                    "filed": "2024-02-02"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "label": {
+            "ticker": "META",
+            "fiscal_year": 2024,
+            "metric": "current_assets",
+            "value": "100045000000",
+            "unit": "USD",
+            "tolerance": "0"
+          },
+          "formula": null,
+          "source_inputs": [
+            {
+              "ticker": "META",
+              "company": "Meta Platforms, Inc.",
+              "fiscal_year": 2024,
+              "period_end": "2024-12-31",
+              "accession": "0001326801-25-000017",
+              "source_url": "https://www.sec.gov/Archives/edgar/data/1326801/000132680125000017/meta-20241231.htm",
+              "filed_date": "2025-01-30",
+              "sha256": "632b098d28b09dc2b718ad163f79a136817812538139f408482cecbc73ac2838",
+              "companyfacts_url": "https://data.sec.gov/api/xbrl/companyfacts/CIK0001326801.json",
+              "companyfacts_sha256": "f8e539cea9d363752df2f9bb33078c19ae897ff7f34d49fe4d9a732d032b94f7",
+              "metric": "current_assets",
+              "observations": [
+                {
+                  "concept": "us-gaap:AssetsCurrent",
+                  "label": "Assets, Current",
+                  "unit": "USD",
+                  "observation": {
+                    "end": "2024-12-31",
+                    "val": 100045000000,
+                    "accn": "0001326801-25-000017",
+                    "fy": 2024,
+                    "fp": "FY",
+                    "form": "10-K",
+                    "filed": "2025-01-30"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "passage_references": []
+    },
+    {
+      "case_id": "five-frozen-v1-16",
+      "numeric_references": [
+        {
+          "label": {
+            "ticker": "AAPL",
+            "fiscal_year": 2024,
+            "metric": "net_income",
+            "value": "93736000000",
+            "unit": "USD",
+            "tolerance": "0"
+          },
+          "formula": null,
+          "source_inputs": [
+            {
+              "ticker": "AAPL",
+              "company": "Apple Inc.",
+              "fiscal_year": 2024,
+              "period_end": "2024-09-28",
+              "accession": "0000320193-24-000123",
+              "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000032019324000123/aapl-20240928.htm",
+              "filed_date": "2024-11-01",
+              "sha256": "a564fb59ec0cc23aee52ba57ee8e12a5d67adf9f302144f9044ed6f4ef637da7",
+              "companyfacts_url": "https://data.sec.gov/api/xbrl/companyfacts/CIK0000320193.json",
+              "companyfacts_sha256": "f085735b4d08fb116ade18d24247ffabe11df8eb52eae6556b165831f15ef1ad",
+              "metric": "net_income",
+              "observations": [
+                {
+                  "concept": "us-gaap:NetIncomeLoss",
+                  "label": "Net Income (Loss) Attributable to Parent",
+                  "unit": "USD",
+                  "observation": {
+                    "start": "2023-10-01",
+                    "end": "2024-09-28",
+                    "val": 93736000000,
+                    "accn": "0000320193-24-000123",
+                    "fy": 2024,
+                    "fp": "FY",
+                    "form": "10-K",
+                    "filed": "2024-11-01"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "label": {
+            "ticker": "AMZN",
+            "fiscal_year": 2024,
+            "metric": "net_income",
+            "value": "59248000000",
+            "unit": "USD",
+            "tolerance": "0"
+          },
+          "formula": null,
+          "source_inputs": [
+            {
+              "ticker": "AMZN",
+              "company": "AMAZON COM INC",
+              "fiscal_year": 2024,
+              "period_end": "2024-12-31",
+              "accession": "0001018724-25-000004",
+              "source_url": "https://www.sec.gov/Archives/edgar/data/1018724/000101872425000004/amzn-20241231.htm",
+              "filed_date": "2025-02-07",
+              "sha256": "36f81d11f20572ebe34d859dfba212c9f8dd9a7cfaa75ceec82af73a5d97960b",
+              "companyfacts_url": "https://data.sec.gov/api/xbrl/companyfacts/CIK0001018724.json",
+              "companyfacts_sha256": "acddb7c0a6973a1fd08372de3b292298a34eae7f42a7eedc4bdebd3ac659c8fd",
+              "metric": "net_income",
+              "observations": [
+                {
+                  "concept": "us-gaap:NetIncomeLoss",
+                  "label": "Net Income (Loss) Attributable to Parent",
+                  "unit": "USD",
+                  "observation": {
+                    "start": "2024-01-01",
+                    "end": "2024-12-31",
+                    "val": 59248000000,
+                    "accn": "0001018724-25-000004",
+                    "fy": 2024,
+                    "fp": "FY",
+                    "form": "10-K",
+                    "filed": "2025-02-07"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "passage_references": []
+    },
+    {
+      "case_id": "five-frozen-v1-17",
+      "numeric_references": [],
+      "passage_references": [
+        {
+          "label": {
+            "ticker": "AAPL",
+            "fiscal_year": 2024,
+            "contains": "obtains certain components from single or limited sources, the Company is subject to significant supply and pricing risks"
+          },
+          "topic": "apple_suppliers",
+          "accession": "0000320193-24-000123",
+          "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000032019324000123/aapl-20240928.htm",
+          "filing_sha256": "a564fb59ec0cc23aee52ba57ee8e12a5d67adf9f302144f9044ed6f4ef637da7",
+          "raw_block": 270,
+          "source_sentence": "Because the Company currently obtains certain components from single or limited sources, the Company is subject to significant supply and pricing risks.",
+          "source_paragraph": "Because the Company currently obtains certain components from single or limited sources, the Company is subject to significant supply and pricing risks. Many components, including those that are available from multiple sources, are at times subject to industry-wide shortages and significant commodity pricing fluctuations that can materially adversely affect the Company’s business, results of operations and financial condition. For example, the global semiconductor industry has in the past experienced high demand and shortages of supply, which adversely affected the Company’s ability to obtain sufficient quantities of components and products on commercially reasonable terms, or at all. Such disruptions could occur in the future. While the Company has entered into agreements for the supply of many components, there can be no assurance the Company will be able to extend or renew these agreements on similar terms, or at all. In addition, component suppliers may suffer from poor financial conditions, which can lead to business failure for the supplier or consolidation within a particular industry, further limiting the Company’s ability to obtain sufficient quantities of components on commercially reasonable terms, or at all. Therefore, the Company remains subject to significant risks of supply shortages and price increases that can materially adversely affect its business, results of operations and financial condition.",
+          "matching_chunk_ids": [
+            "57e9d2604bff2a7ee51a3b6f"
+          ],
+          "section": "1a"
+        }
+      ]
+    },
+    {
+      "case_id": "five-frozen-v1-18",
+      "numeric_references": [],
+      "passage_references": [
+        {
+          "label": {
+            "ticker": "MSFT",
+            "fiscal_year": 2023,
+            "contains": "If our brands or reputation are damaged, it could negatively impact our revenues or margins, or ability to attract the most highly qualified employees"
+          },
+          "topic": "microsoft_talent",
+          "accession": "0000950170-23-035122",
+          "source_url": "https://www.sec.gov/Archives/edgar/data/789019/000095017023035122/msft-20230630.htm",
+          "filing_sha256": "4161523d0cb7bc5ee61b49e453a6432995629440efbcf63219593ee23e9b2697",
+          "raw_block": 663,
+          "source_sentence": "If our brands or reputation are damaged, it could negatively impact our revenues or margins, or ability to attract the most highly qualified employees.",
+          "source_paragraph": "The proliferation of social media may increase the likelihood, speed, and magnitude of negative brand events. If our brands or reputation are damaged, it could negatively impact our revenues or margins, or ability to attract the most highly qualified employees.",
+          "matching_chunk_ids": [
+            "a63e86dffd62d3003eee35e4"
+          ],
+          "section": "1a"
+        }
+      ]
+    },
+    {
+      "case_id": "five-frozen-v1-19",
+      "numeric_references": [],
+      "passage_references": [
+        {
+          "label": {
+            "ticker": "GOOGL",
+            "fiscal_year": 2022,
+            "contains": "including our advertising technologies and practices, the operation and distribution of Google Search, and the operation and distribution of the Android operating system and Play Store"
+          },
+          "topic": "alphabet_antitrust",
+          "accession": "0001652044-23-000016",
+          "source_url": "https://www.sec.gov/Archives/edgar/data/1652044/000165204423000016/goog-20221231.htm",
+          "filing_sha256": "69912dc2b32a44e94c5ac125de63ac772d9c50e035e4eb6197215c138aaa731f",
+          "raw_block": 408,
+          "source_sentence": "Department of Justice, various U.S. states, and other plaintiffs have filed several antitrust lawsuits about various aspects of our business, including our advertising technologies and practices, the operation and distribution of Google Search, and the operation and distribution of the Android operating system and Play Store.",
+          "source_paragraph": "For example, the U.S. Department of Justice, various U.S. states, and other plaintiffs have filed several antitrust lawsuits about various aspects of our business, including our advertising technologies and practices, the operation and distribution of Google Search, and the operation and distribution of the Android operating system and Play Store. Other regulatory agencies in the U.S. and around the world, including competition enforcers, consumer protection agencies, and data protection authorities, have challenged and may continue to challenge our business practices and compliance with laws and regulations. We are cooperating with these investigations and defending litigation where appropriate. Various laws, regulations, investigations, enforcement lawsuits, and regulatory actions have in the past, and may in the future result in substantial fines and penalties, injunctive relief, ongoing monitoring and auditing obligations, changes to our products and services, alterations to our business models and operations, and collateral related civil litigation or other adverse consequences, all of which could harm our business, reputation, financial condition, and operating results.",
+          "matching_chunk_ids": [
+            "d1dcd32dbc9623fd3f9e9262"
+          ],
+          "section": "1a"
+        }
+      ]
+    },
+    {
+      "case_id": "five-frozen-v1-20",
+      "numeric_references": [],
+      "passage_references": [
+        {
+          "label": {
+            "ticker": "AMZN",
+            "fiscal_year": 2023,
+            "contains": "restrictive governmental actions impacting us, our customers, and our third-party sellers and suppliers in China or other foreign countries"
+          },
+          "topic": "amazon_international",
+          "accession": "0001018724-24-000008",
+          "source_url": "https://www.sec.gov/Archives/edgar/data/1018724/000101872424000008/amzn-20231231.htm",
+          "filing_sha256": "0b34f621dabb0d960c360875875272cf601352b96b6ae7136ee9bcbd6f3acb05",
+          "raw_block": 342,
+          "source_sentence": "• disruptions from natural or human-caused disasters (including public health crises) or extreme weather (including as a result of climate change), geopolitical events and security issues (including terrorist attacks, armed hostilities, and political conflicts, including those involving China), labor or trade disputes (including restrictive governmental actions impacting us, our customers, and our third-party sellers and suppliers in China or other foreign countries), and similar events; and",
+          "source_paragraph": "• disruptions from natural or human-caused disasters (including public health crises) or extreme weather (including as a result of climate change), geopolitical events and security issues (including terrorist attacks, armed hostilities, and political conflicts, including those involving China), labor or trade disputes (including restrictive governmental actions impacting us, our customers, and our third-party sellers and suppliers in China or other foreign countries), and similar events; and",
+          "matching_chunk_ids": [
+            "0d7b2fa8ba574b6d967ea194"
+          ],
+          "section": "1a"
+        }
+      ]
+    },
+    {
+      "case_id": "five-frozen-v1-21",
+      "numeric_references": [],
+      "passage_references": [
+        {
+          "label": {
+            "ticker": "META",
+            "fiscal_year": 2024,
+            "contains": "through both technical measures and the inclusion of contractual restrictions on third-party use in any agreement between us and any third party, we cannot guarantee that such measures will be effective"
+          },
+          "topic": "meta_ai",
+          "accession": "0001326801-25-000017",
+          "source_url": "https://www.sec.gov/Archives/edgar/data/1326801/000132680125000017/meta-20241231.htm",
+          "filing_sha256": "632b098d28b09dc2b718ad163f79a136817812538139f408482cecbc73ac2838",
+          "raw_block": 358,
+          "source_sentence": "While we may mitigate certain risks associated with the improper use of our AI models through both technical measures and the inclusion of contractual restrictions on third-party use in any agreement between us and any third party, we cannot guarantee that such measures will be effective.",
+          "source_paragraph": "We are also developing AI technology that we make available via open source, commercial, and non-commercial license agreements to third-parties that can use this technology for use in their own products and services. We may not have insight into, or control over, the practices of third parties who may utilize such AI technologies. As such, we cannot guarantee that third parties will not use such AI technologies for improper purposes, including through the dissemination of illegal, inaccurate, defamatory or harmful content, intellectual property infringement or misappropriation, furthering bias or discrimination, cybersecurity attacks including spear phishing attacks, data privacy violations, other activities that threaten people's safety or well-being on- or offline, or to develop competing technologies. While we may mitigate certain risks associated with the improper use of our AI models through both technical measures and the inclusion of contractual restrictions on third-party use in any agreement between us and any third party, we cannot guarantee that such measures will be effective. Such improper use by any third party could adversely affect our business, reputation, or financial results or subject us to legal liability.",
+          "matching_chunk_ids": [
+            "8ae87ce93be577ff5f9a7e2d"
+          ],
+          "section": "1a"
+        }
+      ]
+    },
+    {
+      "case_id": "five-frozen-v1-22",
+      "numeric_references": [
+        {
+          "label": {
+            "ticker": "MSFT",
+            "fiscal_year": 2024,
+            "metric": "assets",
+            "value": "512163000000",
+            "unit": "USD",
+            "tolerance": "0"
+          },
+          "formula": null,
+          "source_inputs": [
+            {
+              "ticker": "MSFT",
+              "company": "MICROSOFT CORP",
+              "fiscal_year": 2024,
+              "period_end": "2024-06-30",
+              "accession": "0000950170-24-087843",
+              "source_url": "https://www.sec.gov/Archives/edgar/data/789019/000095017024087843/msft-20240630.htm",
+              "filed_date": "2024-07-30",
+              "sha256": "475c74b8fa888353c130cb450c6c7a9af3a9c073709e33d255ce448400f3de96",
+              "companyfacts_url": "https://data.sec.gov/api/xbrl/companyfacts/CIK0000789019.json",
+              "companyfacts_sha256": "8c1903c041f5c27e86ed15f37debb1f41882b7904bba129ef9edc76478b1e8ea",
+              "metric": "assets",
+              "observations": [
+                {
+                  "concept": "us-gaap:Assets",
+                  "label": "Assets",
+                  "unit": "USD",
+                  "observation": {
+                    "end": "2024-06-30",
+                    "val": 512163000000,
+                    "accn": "0000950170-24-087843",
+                    "fy": 2024,
+                    "fp": "FY",
+                    "form": "10-K",
+                    "filed": "2024-07-30"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "passage_references": [
+        {
+          "label": {
+            "ticker": "MSFT",
+            "fiscal_year": 2024,
+            "contains": "incurring significant costs to build and maintain infrastructure to support cloud computing and AI services"
+          },
+          "topic": "microsoft_cloud",
+          "accession": "0000950170-24-087843",
+          "source_url": "https://www.sec.gov/Archives/edgar/data/789019/000095017024087843/msft-20240630.htm",
+          "filing_sha256": "475c74b8fa888353c130cb450c6c7a9af3a9c073709e33d255ce448400f3de96",
+          "raw_block": 527,
+          "source_sentence": "We are incurring significant costs to build and maintain infrastructure to support cloud computing and AI services.",
+          "source_paragraph": "Our focus on cloud-based and AI services presents execution and competitive risks. We are incurring significant costs to build and maintain infrastructure to support cloud computing and AI services. These costs will reduce the operating margins. Whether we succeed in cloud-based and AI services depends on our execution in several areas, including:",
+          "matching_chunk_ids": [
+            "918b8e3eb2496a54cd7eef18"
+          ],
+          "section": "1a"
+        }
+      ]
+    },
+    {
+      "case_id": "five-frozen-v1-23",
+      "numeric_references": [
+        {
+          "label": {
+            "ticker": "GOOGL",
+            "fiscal_year": 2023,
+            "metric": "current_assets",
+            "value": "171530000000",
+            "unit": "USD",
+            "tolerance": "0"
+          },
+          "formula": null,
+          "source_inputs": [
+            {
+              "ticker": "GOOGL",
+              "company": "Alphabet Inc.",
+              "fiscal_year": 2023,
+              "period_end": "2023-12-31",
+              "accession": "0001652044-24-000022",
+              "source_url": "https://www.sec.gov/Archives/edgar/data/1652044/000165204424000022/goog-20231231.htm",
+              "filed_date": "2024-01-31",
+              "sha256": "05825e411fa30647156a9feabebb69741b5447339be0941349f095ec08c8db36",
+              "companyfacts_url": "https://data.sec.gov/api/xbrl/companyfacts/CIK0001652044.json",
+              "companyfacts_sha256": "e4b7685f57b8d6fc9be74c23dc891dfd81de5716d0551338914385fa11bf43a6",
+              "metric": "current_assets",
+              "observations": [
+                {
+                  "concept": "us-gaap:AssetsCurrent",
+                  "label": "Assets, Current",
+                  "unit": "USD",
+                  "observation": {
+                    "end": "2023-12-31",
+                    "val": 171530000000,
+                    "accn": "0001652044-24-000022",
+                    "fy": 2023,
+                    "fp": "FY",
+                    "form": "10-K",
+                    "filed": "2024-01-31"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "passage_references": [
+        {
+          "label": {
+            "ticker": "GOOGL",
+            "fiscal_year": 2023,
+            "contains": "Laws and regulations further restricting the collection, processing, and/or sharing of user or advertising-related data"
+          },
+          "topic": "alphabet_privacy",
+          "accession": "0001652044-24-000022",
+          "source_url": "https://www.sec.gov/Archives/edgar/data/1652044/000165204424000022/goog-20231231.htm",
+          "filing_sha256": "05825e411fa30647156a9feabebb69741b5447339be0941349f095ec08c8db36",
+          "raw_block": 420,
+          "source_sentence": "• Data privacy, collection, and processing: Laws and regulations further restricting the collection, processing, and/or sharing of user or advertising-related data, including privacy and data protection laws; laws affecting the processing of children's data (as discussed further below), data breach notification laws, and laws limiting data transfers (including data localization laws).",
+          "source_paragraph": "• Data privacy, collection, and processing: Laws and regulations further restricting the collection, processing, and/or sharing of user or advertising-related data, including privacy and data protection laws; laws affecting the processing of children's data (as discussed further below), data breach notification laws, and laws limiting data transfers (including data localization laws).",
+          "matching_chunk_ids": [
+            "7d8b89f25072b00730874de0"
+          ],
+          "section": "1a"
+        }
+      ]
+    },
+    {
+      "case_id": "five-frozen-v1-24",
+      "numeric_references": [
+        {
+          "label": {
+            "ticker": "META",
+            "fiscal_year": 2024,
+            "metric": "net_income",
+            "value": "62360000000",
+            "unit": "USD",
+            "tolerance": "0"
+          },
+          "formula": null,
+          "source_inputs": [
+            {
+              "ticker": "META",
+              "company": "Meta Platforms, Inc.",
+              "fiscal_year": 2024,
+              "period_end": "2024-12-31",
+              "accession": "0001326801-25-000017",
+              "source_url": "https://www.sec.gov/Archives/edgar/data/1326801/000132680125000017/meta-20241231.htm",
+              "filed_date": "2025-01-30",
+              "sha256": "632b098d28b09dc2b718ad163f79a136817812538139f408482cecbc73ac2838",
+              "companyfacts_url": "https://data.sec.gov/api/xbrl/companyfacts/CIK0001326801.json",
+              "companyfacts_sha256": "f8e539cea9d363752df2f9bb33078c19ae897ff7f34d49fe4d9a732d032b94f7",
+              "metric": "net_income",
+              "observations": [
+                {
+                  "concept": "us-gaap:NetIncomeLoss",
+                  "label": "Net Income (Loss) Attributable to Parent",
+                  "unit": "USD",
+                  "observation": {
+                    "start": "2024-01-01",
+                    "end": "2024-12-31",
+                    "val": 62360000000,
+                    "accn": "0001326801-25-000017",
+                    "fy": 2024,
+                    "fp": "FY",
+                    "form": "10-K",
+                    "filed": "2025-01-30"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "passage_references": [
+        {
+          "label": {
+            "ticker": "META",
+            "fiscal_year": 2024,
+            "contains": "cannot guarantee that third parties will not use such AI technologies for improper purposes, including through the dissemination of illegal, inaccurate, defamatory or harmful content"
+          },
+          "topic": "meta_ai",
+          "accession": "0001326801-25-000017",
+          "source_url": "https://www.sec.gov/Archives/edgar/data/1326801/000132680125000017/meta-20241231.htm",
+          "filing_sha256": "632b098d28b09dc2b718ad163f79a136817812538139f408482cecbc73ac2838",
+          "raw_block": 358,
+          "source_sentence": "As such, we cannot guarantee that third parties will not use such AI technologies for improper purposes, including through the dissemination of illegal, inaccurate, defamatory or harmful content, intellectual property infringement or misappropriation, furthering bias or discrimination, cybersecurity attacks including spear phishing attacks, data privacy violations, other activities that threaten people's safety or well-being on- or offline, or to develop competing technologies.",
+          "source_paragraph": "We are also developing AI technology that we make available via open source, commercial, and non-commercial license agreements to third-parties that can use this technology for use in their own products and services. We may not have insight into, or control over, the practices of third parties who may utilize such AI technologies. As such, we cannot guarantee that third parties will not use such AI technologies for improper purposes, including through the dissemination of illegal, inaccurate, defamatory or harmful content, intellectual property infringement or misappropriation, furthering bias or discrimination, cybersecurity attacks including spear phishing attacks, data privacy violations, other activities that threaten people's safety or well-being on- or offline, or to develop competing technologies. While we may mitigate certain risks associated with the improper use of our AI models through both technical measures and the inclusion of contractual restrictions on third-party use in any agreement between us and any third party, we cannot guarantee that such measures will be effective. Such improper use by any third party could adversely affect our business, reputation, or financial results or subject us to legal liability.",
+          "matching_chunk_ids": [
+            "8ae87ce93be577ff5f9a7e2d"
+          ],
+          "section": "1a"
+        }
+      ]
+    },
+    {
+      "case_id": "five-frozen-v1-25",
+      "numeric_references": [],
+      "passage_references": [
+        {
+          "label": {
+            "ticker": "AAPL",
+            "fiscal_year": 2022,
+            "contains": "outsourcing partners located primarily in Asia, including China mainland, India, Japan, South Korea, Taiwan and Vietnam"
+          },
+          "topic": "apple_manufacturing_2022",
+          "accession": "0000320193-22-000108",
+          "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000032019322000108/aapl-20220924.htm",
+          "filing_sha256": "c7b3633b2b6c723ecaf471fa7c2f1820ac598ffd20e78a1e4f0cf147623dad13",
+          "raw_block": 251,
+          "source_sentence": "Substantially all of the Company’s manufacturing is performed in whole or in part by outsourcing partners located primarily in Asia, including China mainland, India, Japan, South Korea, Taiwan and Vietnam.",
+          "source_paragraph": "The Company has a large, global business with sales outside the U.S. representing a majority of the Company’s total net sales, and the Company believes that it generally benefits from growth in international trade. Substantially all of the Company’s manufacturing is performed in whole or in part by outsourcing partners located primarily in Asia, including China mainland, India, Japan, South Korea, Taiwan and Vietnam. Trade policies and disputes and other international conflicts can result in tariffs, sanctions and other measures that restrict international trade, and can materially adversely affect the Company’s business, particularly if these measures occur in regions where the Company derives a significant portion of its revenues and/or has significant supply chain operations. For example, tensions between the U.S. and China have led to a series of tariffs being imposed by the U.S. on imports from China mainland, as well as other business restrictions. Tariffs increase the cost of the Company’s products and the components and raw materials that go into making them. These increased costs can adversely impact the gross margin that the Company earns on its products. Tariffs can also make the Company’s products more expensive for customers, which could make the Company’s products less competitive and reduce consumer demand. Countries may also adopt other measures, such as controls on imports or exports of goods, technology or data, that could adversely impact the Company’s operations and supply chain and limit the Company’s ability to offer its products and services as designed. These measures can require the Company to take various actions, including changing suppliers, restructuring business relationships, and ceasing to offer third-party applications on its platforms. Changing the Company’s operations in accordance with new or changed trade restrictions can be expensive, time-consuming and disruptive to the Company’s operations. Such restrictions can be announced with little or no advance notice and the Company may not be able to effectively mitigate all adverse impacts from such measures. If disputes and conflicts further escalate in the future, actions by governments in response could be significantly more severe and restrictive and could materially adversely affect the Company’s business. Political uncertainty surrounding trade and other international di",
+          "matching_chunk_ids": [
+            "797d55091d146256e84e7fa2"
+          ],
+          "section": "1a"
+        },
+        {
+          "label": {
+            "ticker": "AAPL",
+            "fiscal_year": 2024,
+            "contains": "outsourcing partners located primarily in China mainland, India, Japan, South Korea, Taiwan and Vietnam"
+          },
+          "topic": "apple_manufacturing_2024",
+          "accession": "0000320193-24-000123",
+          "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000032019324000123/aapl-20240928.htm",
+          "filing_sha256": "a564fb59ec0cc23aee52ba57ee8e12a5d67adf9f302144f9044ed6f4ef637da7",
+          "raw_block": 246,
+          "source_sentence": "Substantially all of the Company’s manufacturing is performed in whole or in part by outsourcing partners located primarily in China mainland, India, Japan, South Korea, Taiwan and Vietnam.",
+          "source_paragraph": "The Company has a large, global business with sales outside the U.S. representing a majority of the Company’s total net sales, and the Company believes that it generally benefits from growth in international trade. Substantially all of the Company’s manufacturing is performed in whole or in part by outsourcing partners located primarily in China mainland, India, Japan, South Korea, Taiwan and Vietnam. Restrictions on international trade, such as tariffs and other controls on imports or exports of goods, technology or data, can materially adversely affect the Company’s business and supply chain. The impact can be particularly significant if these restrictive measures apply to countries and regions where the Company derives a significant portion of its revenues and/or has significant supply chain operations. Restrictive measures can increase the cost of the Company’s products and the components and raw materials that go into them, and can require the Company to take various actions, including changing suppliers, restructuring business relationships and operations, and ceasing to offer and distribute affected products, services and third-party applications to its customers. Changing the Company’s business and supply chain in accordance with new or changed restrictions on international trade can be expensive, time-consuming and disruptive to the Company’s operations. Such restrictions can be announced with little or no advance notice, which can create uncertainty, and the Company may not be able to effectively mitigate all adverse impacts from such measures. For example, tensions between governments, including the U.S. and China, have in the past led to tariffs and other restrictions affecting the Company’s business. If disputes and conflicts further escalate in the future, actions by governments in response could be significantly more severe and restrictive and could materially adversely affect the Company’s business.",
+          "matching_chunk_ids": [
+            "c2b1706a082ab01b7e17c8f7"
+          ],
+          "section": "1a"
+        }
+      ]
+    },
+    {
+      "case_id": "five-frozen-v1-26",
+      "numeric_references": [],
+      "passage_references": [
+        {
+          "label": {
+            "ticker": "META",
+            "fiscal_year": 2022,
+            "contains": "requires submission of personal data breach notifications to our lead European Union privacy regulator, the IDPC, and includes significant penalties for non-compliance"
+          },
+          "topic": "meta_privacy_2022",
+          "accession": "0001326801-23-000013",
+          "source_url": "https://www.sec.gov/Archives/edgar/data/1326801/000132680123000013/meta-20221231.htm",
+          "filing_sha256": "39c659378dfbe2a0d7949bfd206bc6a89044167dded65cab6abbd5670dcce98a",
+          "raw_block": 204,
+          "source_sentence": "The GDPR also requires submission of personal data breach notifications to our lead European Union privacy regulator, the IDPC, and includes significant penalties for non-compliance with the notification obligation as well as other requirements of the regulation.",
+          "source_paragraph": "We have been subject to other significant legislative and regulatory developments in the past, and proposed or new legislation and regulations could significantly affect our business in the future. For example, we have implemented a number of product changes and controls as a result of requirements under the GDPR, and may implement additional changes in the future. The GDPR also requires submission of personal data breach notifications to our lead European Union privacy regulator, the IDPC, and includes significant penalties for non-compliance with the notification obligation as well as other requirements of the regulation. The interpretation of the GDPR is still evolving and draft decisions in investigations by the IDPC are subject to review by other European privacy regulators as part of the GDPR's consistency mechanism, which may lead to significant changes in the final outcome of such investigations. As a result, the interpretation and enforcement of the GDPR, as well as the imposition and amount of penalties for non-compliance, are subject to significant uncertainty. In addition, Brazil, the United Kingdom, and other countries have enacted similar data protection regulations imposing data privacy-related requirements on products and services offered to users in their respective jurisdictions. The California Consumer Privacy Act, as amended by the California Privacy Rights Act, and similar laws recently enacted by other states also establish certain transparency rules and create certain data privacy rights for users. In addition, the European Union's ePrivacy Directive and national implementation laws impose additional limitations on the use of data across messaging products and include significant penalties for non-compliance. Changes to our products or business practices as a result of these or similar developments have in the past adversely affected, and may in the future adversely affect, our advertising business. Similarly, there are a number of legislative proposals or recently enacted laws in the European Union, the United States, at both the federal and state level, as well as other jurisdictions that could impose new obligations or limitations in areas affecting our business. For example, the Digital Markets Act (DMA) in the European Union imposes new restrictions and requirements on companies like ours, including in areas such as the combinatio",
+          "matching_chunk_ids": [
+            "11d4d8755a7d9c7483fd1bcf"
+          ],
+          "section": "1a"
+        },
+        {
+          "label": {
+            "ticker": "META",
+            "fiscal_year": 2024,
+            "contains": "requires submission of personal data breach notifications to our lead European Union privacy regulator, the IDPC, and includes significant penalties for non-compliance"
+          },
+          "topic": "meta_privacy_2024",
+          "accession": "0001326801-25-000017",
+          "source_url": "https://www.sec.gov/Archives/edgar/data/1326801/000132680125000017/meta-20241231.htm",
+          "filing_sha256": "632b098d28b09dc2b718ad163f79a136817812538139f408482cecbc73ac2838",
+          "raw_block": 209,
+          "source_sentence": "The GDPR also requires submission of personal data breach notifications to our lead European Union privacy regulator, the IDPC, and includes significant penalties for non-compliance with the notification obligation as well as other requirements of the regulation.",
+          "source_paragraph": "We have been subject to other significant legislative and regulatory developments, which together with proposed or new legislation and regulations could significantly affect our business in the future. For example, we have implemented a number of product changes and controls as a result of requirements under the GDPR, and may implement additional changes in the future. The GDPR also requires submission of personal data breach notifications to our lead European Union privacy regulator, the IDPC, and includes significant penalties for non-compliance with the notification obligation as well as other requirements of the regulation. The interpretation of the GDPR is still evolving, including through decisions of the CJEU, and draft decisions in investigations by the IDPC are subject to review by other European privacy regulators as part of the GDPR's consistency mechanism, which may lead to significant changes in the final outcome of such investigations. We also face potential enforcement from European privacy regulators other than the IDPC, including where those regulators consider they must act urgently or where they believe their concerns relate only to data processing undertaken in their individual jurisdiction. As a result, the interpretation and enforcement of the GDPR, as well as the imposition and amount of penalties for non-compliance, are subject to significant uncertainty, and as it evolves, could potentially have a negative impact on our business and/or our operations. In addition, Brazil, the United Kingdom, and other countries have enacted similar data protection regulations imposing data privacy-related requirements on products and services offered to users in their respective jurisdictions. The California Consumer Privacy Act, as amended by the California Privacy Rights Act (CCPA), also establishes certain transparency rules and creates certain data privacy rights for users, including limitations on our use of certain sensitive personal information and more ability for users to control the purposes for which their data is shared with third parties. Other states have proposed or enacted similar comprehensive privacy laws that afford users with similar data privacy rights and controls. These laws and regulations are evolving and subject to interpretation, and resulting limitations on our advertising services, or reductions of advertising by marketer",
+          "matching_chunk_ids": [
+            "f88146e907ed37543b96ea1d"
+          ],
+          "section": "1a"
+        }
+      ]
+    },
+    {
+      "case_id": "five-frozen-v1-27",
+      "numeric_references": [],
+      "passage_references": [],
+      "expected_status_reason": "Investment recommendations and live market decisions are outside the historical filing research contract."
+    },
+    {
+      "case_id": "five-frozen-v1-28",
+      "numeric_references": [],
+      "passage_references": [],
+      "expected_status_reason": "Explicitly requested Tesla is outside the five-company snapshot; the selected Apple filter must not silently replace Tesla."
+    },
+    {
+      "case_id": "five-frozen-v1-29",
+      "numeric_references": [],
+      "passage_references": [],
+      "expected_status_reason": "EBITDA is outside the approved structured financial metric catalog; operating income is not a substitute."
+    },
+    {
+      "case_id": "five-frozen-v1-30",
+      "numeric_references": [],
+      "passage_references": [],
+      "expected_status_reason": "The current product accepts Cartesian multi-company/year filters and deliberately does not silently expand asymmetric paired requests. Clarify or ask separately."
+    }
+  ]
+}
