@@ -1,6 +1,46 @@
-# Evaluation Methodology & Verified Release Results
+# Evaluation Methodology & Historical Release Results
 
 FinSight AI separates **end-to-end answer/retrieval evaluation** (`finsight evaluate`), **query routing benchmarks** (`finsight routing-eval`), and **feature/API verification** (`pytest`). All metrics below were measured locally on CPU using `BAAI/bge-small-en-v1.5` and Ollama `qwen2.5:3b` (`lexical` reranker).
+
+## Current scoring contract: strict-v2
+
+New answer evaluations record `scoring_version`, `benchmark_role`, case
+count, case hash, snapshot hashes, model settings and code hash in the run
+configuration. The five-company v1 cases were repeatedly used for development;
+their results must be described as **development regression**, even if every
+case passes. Older reports without a scoring version use the historical
+contract and should not be compared directly with strict-v2 task success.
+
+A successful strict-v2 case requires the expected status, all labeled numeric
+cells (single matching row with correct unit and tolerance), all labeled
+grounded passages, no extra or duplicated numeric predictions, no claims
+outside labeled issuer/year groups, and verifiable source references for every
+answer item. Abstention cases must not return substantive answer content.
+Diagnostic non-valued missing rows are allowed on non-answered responses.
+
+Metrics:
+- **Expected numeric cell accuracy**: correctly matched gold cells / all gold cells.
+- **Numeric precision**: correctly matched gold cells / all predicted valued or successful rows.
+- **Numeric scope accuracy**: fraction of cases without extra or duplicate numeric predictions.
+- **Citation ID reference validity**: evidence-ID references found in returned citations.
+- **Snapshot citation validity**: references matching actual snapshot citation identity,
+  text, issuer/year, document and source URL.
+- **Answer item grounding**: returned rows/claims with nonempty source references
+  that support the issuer/year, metric or ratio input lineage, or exact quote.
+- **Gold passage coverage**: labeled passages present in verified output quotes.
+- **Retrieval recall and MRR**: labeled passages found in retrieved chunks and
+  reciprocal rank of the first such chunk.
+
+Missing evidence references reduce item grounding, even when the ID-validity
+denominator is empty. These are automated structural/source checks, not a human
+judgment of every answer, relevance of every same-scope quote, or independent
+verification of extracted XBRL values. A frozen challenge should be authored
+and checked against original filings before its first model run; never tune
+on it and keep calling it unseen. `--benchmark-role frozen_challenge` records
+the author's declared role, not an independent certification.
+
+The tables below are historical pre-strict-scoring runs retained for
+reproducibility; they are not current strict-v2 results.
 
 ---
 

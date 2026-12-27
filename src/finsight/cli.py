@@ -31,7 +31,7 @@ def main():
     a=command("make-eval");a.add_argument("--out",type=Path,required=True)
     a=command("evaluate");inference(a);a.add_argument("--cases",type=Path,required=True);a.add_argument("--out",type=Path,required=True)
     a.add_argument("--modes",nargs="+",choices=["dense","sparse","hybrid","reranked","agentic"],default=["dense","hybrid","reranked","agentic"])
-    a.add_argument("--limit",type=int);a.add_argument("--allow-draft",action="store_true")
+    a.add_argument("--limit",type=int);a.add_argument("--allow-draft",action="store_true");a.add_argument("--benchmark-role",choices=["development","frozen_challenge"],default="development")
     a=command("routing-eval");inference(a);a.add_argument("--cases",type=Path,required=True);a.add_argument("--out",type=Path,required=True)
     a.add_argument("--router",choices=["legacy","semantic"],required=True)
     a=command("financebench-prepare",False);a.add_argument("--source",type=Path,required=True);a.add_argument("--out",type=Path,required=True);embed(a)
@@ -89,7 +89,7 @@ def main():
                 result=create_cases(path,args.out)
             elif args.cmd=="evaluate":
                 from .evaluation import evaluate
-                result=evaluate(path,args.cases,args.out,args.modes,args.backend,args.reranker,args.limit,args.allow_draft)
+                result=evaluate(path,args.cases,args.out,args.modes,args.backend,args.reranker,args.limit,args.allow_draft,args.benchmark_role)
         print(json.dumps(result,indent=2,ensure_ascii=False))
     except Exception as e:
         print(f"FinSight error: {type(e).__name__}: {e}",file=sys.stderr);sys.exit(1)

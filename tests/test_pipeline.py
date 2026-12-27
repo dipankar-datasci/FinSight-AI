@@ -12,7 +12,7 @@ from finsight.schemas import Query
 from finsight.retrieval import rrf,bm25,Retriever
 from finsight.validate import validate
 from finsight.api import create_app
-from finsight.evaluation import fixture_cases,score_case
+from finsight.evaluation import fixture_cases,score_case,source_fact_lookup
 
 def test_snapshot_integrity(snapshot):
     v=validate(snapshot)
@@ -124,9 +124,10 @@ def test_reject_fabricated_quote(engine):
     assert r["repair_needed"] and not r["quotes"]
 
 def test_fixture_gold(engine):
+    facts=source_fact_lookup(engine.path)
     for c in fixture_cases("test"):
         r=engine.query(Query(question=c["question"],tickers=c["tickers"],fiscal_years=c["fiscal_years"]))
-        assert score_case(c,r,{x["chunk_id"]:x for x in engine.retriever.chunks})["success"],c["case_id"]
+        assert score_case(c,r,{x["chunk_id"]:x for x in engine.retriever.chunks},facts)["success"],c["case_id"]
 
 def test_api(snapshot, tmp_path):
     app=create_app(snapshot=snapshot.name,home=snapshot.parent,backend="rules",app_db=tmp_path/"app.sqlite")

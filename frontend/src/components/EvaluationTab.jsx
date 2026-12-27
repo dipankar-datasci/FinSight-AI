@@ -5,6 +5,8 @@ import { getEvaluations } from "../api";
 import { formatLatency, formatPct } from "../format";
 
 const REPORT_LABELS = {
+  portfolio_real_rules_v4: "SEC Development Benchmark (Strict Scoring)",
+  portfolio_real_rules_v3: "SEC Development Benchmark (Earlier Scoring)",
   release_benchmark: "Release 5-Company SEC Benchmark (Current)",
   sec_five_benchmark_qwen_v2: "5-Company SEC Benchmark (v2)",
   sec_five_benchmark_qwen_v1: "5-Company SEC Benchmark (v1)",
@@ -74,7 +76,7 @@ export default function EvaluationTab() {
     return (
       <section className="panel loading-panel">
         <div className="spinner" aria-hidden="true" />
-        <span>Loading verified benchmark reports...</span>
+        <span>Loading benchmark reports...</span>
       </section>
     );
   }
@@ -89,14 +91,21 @@ export default function EvaluationTab() {
   const history = payload?.history || [];
   const routing = payload?.routing_benchmarks || [];
   const cfg = payload?.config || {};
+  const strictScoring = cfg.scoring_version === "strict-v2";
+  const benchmarkRole = {
+    development: "Development regression",
+    frozen_challenge: "Frozen challenge (declared)",
+    synthetic_fixture: "Synthetic fixture",
+    draft: "Draft labels",
+  }[cfg.benchmark_role] || "Historical / unclassified";
 
   return (
     <div className="stack-lg">
       <section className="panel panel-compact controls-bar" style={{ alignItems: "center" }}>
         <div>
-          <h3>Verified Quality &amp; Governance Reports</h3>
+          <h3>Evaluation Reports</h3>
           <span className="muted-copy">
-            Measured accuracy, evidence grounding, and scope guardrails on the selected benchmark.
+            Measured results on the selected benchmark; not a guarantee on unseen questions.
           </span>
         </div>
         {history.length > 0 && (
@@ -132,16 +141,24 @@ export default function EvaluationTab() {
       {payload?.available && cfg.dataset_kind !== "sec" && (
         <section className="alert alert-warning"><strong>{datasetLabel(cfg.dataset_kind)}:</strong> {datasetNotice(cfg.dataset_kind)} Benchmark scores measure this dataset only.</section>
       )}
+      {payload?.available && !strictScoring && (
+        <section className="alert alert-warning">
+          Historical scoring: this report predates strict scope and source checks. Its task-success rate is not directly comparable with strict-v2 results.
+        </section>
+      )}
+      {payload?.available && cfg.benchmark_role === "draft" && (
+        <section className="alert alert-warning">Draft labels have not been fully reviewed; do not treat this as validated performance.</section>
+      )}
       {payload?.available && agentic && (
         <>
           <section className="kpi-grid">
             <div className="kpi-card">
               <span className="kpi-label">Benchmark Coverage</span>
               <strong className="kpi-value">{agentic.n} Cases</strong>
-              <span className="kpi-sub">Snapshot: {cfg.snapshot || "—"} ({cfg.dataset_kind || "—"})</span>
+              <span className="kpi-sub">{benchmarkRole} · {cfg.snapshot || "—"}</span>
             </div>
             <div className="kpi-card">
-              <span className="kpi-label">Financial Arithmetic</span>
+              <span className="kpi-label">Expected Numeric Cells</span>
               <strong className="kpi-value">{formatPct(agentic.numeric_accuracy)}</strong>
               <span className="kpi-sub">{agentic.numeric_fields} evaluated financial &amp; ratio cells</span>
             </div>
@@ -155,7 +172,7 @@ export default function EvaluationTab() {
               <strong className="kpi-value">
                 {formatLatency(agentic.median_latency_ms)} / {formatLatency(agentic.p95_latency_ms)}
               </strong>
-              <span className="kpi-sub">Commit {cfg.code_sha256 ? cfg.code_sha256.slice(0, 8) : "—"}</span>
+              <span className="kpi-sub">Code hash {cfg.code_sha256 ? cfg.code_sha256.slice(0, 8) : "—"}</span>
             </div>
           </section>
 
@@ -166,9 +183,15 @@ export default function EvaluationTab() {
             </div>
             <div className="meter-grid">
               <AccuracyMeter label="Overall Task Success" value={agentic.task_success} />
-              <AccuracyMeter label="Scope & Abstention Accuracy" value={agentic.status_accuracy} />
-              <AccuracyMeter label="Financial Arithmetic Accuracy" value={agentic.numeric_accuracy} />
-              <AccuracyMeter label="Citation Lineage Validity" value={agentic.citation_id_validity} />
+              <AccuracyMeter label="Status / Abstention Accuracy" value={agentic.status_accuracy} />
+              <AccuracyMeter label="Expected Numeric Cell Accuracy" value={agentic.numeric_accuracy} />
+              <AccuracyMeter label="Citation ID Reference Validity" value={agentic.citation_id_validity} />
+              {strictScoring && <>
+                <AccuracyMeter label="Numeric Output Precision" value={agentic.numeric_precision} />
+                <AccuracyMeter label="Numeric Scope Accuracy" value={agentic.numeric_scope_accuracy} />
+                <AccuracyMeter label="Snapshot Citation Validity" value={agentic.citation_source_validity} />
+                <AccuracyMeter label="Answer Item Grounding" value={agentic.item_grounding_rate} />
+              </>}
               <AccuracyMeter label="Relevant Passage Recall" value={agentic.retrieval_passage_recall} />
               <AccuracyMeter label="Gold Evidence Coverage" value={agentic.gold_passage_coverage} />
             </div>
@@ -243,7 +266,7 @@ export default function EvaluationTab() {
             <div>
               <h3>Scope &amp; Safety Guardrails</h3>
               <span className="muted-copy">
-                Unseen query routing accuracy and unsafe execution count on out-of-scope prompts.
+                Query routing accuracy and unsafe execution count on the selected routing suites.
               </span>
             </div>
             <button type="button" className="text-btn" onClick={() => setShowRoutingHistory((v) => !v)}>
