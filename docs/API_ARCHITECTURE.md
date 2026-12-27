@@ -36,6 +36,21 @@ sequenceDiagram
 
 ---
 
+### Request guard
+
+`request_guard.py` applies fixed request-size, request-target, body-read,
+traffic, and concurrency bounds before API parsing. It also marks API
+responses `Cache-Control: no-store` to prevent compliant HTTP caches from
+retaining private research or session data. Browser responses include
+anti-framing, content-type and referrer-policy headers. The guard is
+process-local; the existing SQLite guest budgets and owner checks are
+independent. For limits and proxy configuration, see
+[Setup and deployment](SETUP_AND_DEPLOYMENT.md).
+
+Every API route may additionally return `408`, `413`, `414` or `429`
+when its request exceeds the guard's bounds. Rate or concurrency rejections
+include `Retry-After`.
+
 ## 2. Endpoints Specification
 
 | Method | Endpoint | Purpose | Error Codes |

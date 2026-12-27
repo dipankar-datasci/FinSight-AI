@@ -109,7 +109,29 @@ or a subsequent guest-session creation, after a one-hour grace period; it is
 not an immediate deletion guarantee. Do not enter personal or confidential data.
 
 For a public deployment use HTTPS, secure cookies, an isolated demo database,
-disabled open registration, and no disk traces. Guest quotas limit the
-workload but do not replace ingress rate limits, request-size limits,
-monitoring, or stronger abuse prevention. Do not expose the local Compose
+disabled open registration, and no disk traces. Guest quotas and the application-level HTTP guard limit the workload, but do
+not replace ingress protection, network and connection limits, or monitoring. Do not expose the local Compose
 service directly to the internet.
+
+### Single-worker public-demo request bounds
+
+The API enforces a 64 KiB request-body limit, 4 KiB request-target limit, and
+10-second body-read timeout before parsing. The process-local guard allows up
+to 300 API request attempts per minute globally and 120 per client peer per
+minute. Guest entry is capped at four attempts per peer per 15 minutes; password
+login and registration share 12 attempts per peer per minute and 30 globally
+per minute. The service admits at most 16 simultaneous API operations, including
+at most two password-authentication operations. The existing single-flight
+analysis lock and SQLite guest quotas remain separate protections. Requests
+may receive HTTP 429 with a Retry-After header when the guard is full.
+
+These fixed limits are conservative defaults for a single-worker portfolio
+demo, not distributed or persistent rate limiting. In-memory counters reset on
+process restart; guest issuance and action quotas remain in SQLite. A shared
+reverse proxy may group visitors under one peer unless the server is configured
+to trust that specific proxy. Configure forwarding only for known proxy
+addresses; never trust arbitrary client forwarding headers. In remote HTTPS
+hosting explicitly use `FINSIGHT_COOKIE_SECURE=1`, and configure
+`FINSIGHT_CORS_ORIGINS` to the exact required origins (wildcards are rejected).
+The health probes and static assets are outside the API traffic budgets.
+Use provider-level ingress limits and monitoring for public access.

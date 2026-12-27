@@ -22,6 +22,7 @@ services:
       FINSIGHT_ALLOW_REGISTRATION: ${FINSIGHT_ALLOW_REGISTRATION:-1}
       FINSIGHT_ALLOW_GUEST: ${FINSIGHT_ALLOW_GUEST:-0}
       FINSIGHT_COOKIE_SECURE: ${FINSIGHT_COOKIE_SECURE:-}
+      FINSIGHT_CORS_ORIGINS: "${FINSIGHT_CORS_ORIGINS-http://localhost:5173,http://127.0.0.1:5173}"
       FINSIGHT_DEVICE: cpu
     volumes:
       # An empty named volume is initialized from the fixture included in the image.

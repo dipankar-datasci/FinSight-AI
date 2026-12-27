@@ -91,8 +91,8 @@ def cookie_secure_flag(request: Request) -> bool:
         return True
     if env_flag in {"0", "false", "no"}:
         return False
-    proto = request.headers.get("x-forwarded-proto", "").split(",")[0].strip().lower()
-    return request.url.scheme == "https" or proto == "https"
+    # ASGI scheme is resolved by the server; do not trust raw forwarded headers.
+    return request.url.scheme == "https"
 
 
 def set_session_cookie(response: Response, request: Request, token: str, *, guest: bool = False) -> None:
@@ -120,9 +120,10 @@ def clear_session_cookie(response: Response, request: Request) -> None:
 class AuthThrottle:
     """Bounded sliding-window failure limiter keyed by client host + email."""
 
-    def __init__(self, max_failures: int = 10, window_seconds: int = 900):
+    def __init__(self, max_failures: int = 10, window_seconds: int = 900, max_keys: int = 1024):
         self.max_failures = max_failures
         self.window_seconds = window_seconds
+        self.max_keys = max_keys
         self._failures: dict[str, deque[float]] = {}
         self._lock = Lock()
 
@@ -131,11 +132,20 @@ class AuthThrottle:
         while dq and dq[0] < cutoff:
             dq.popleft()
 
+    def _prune_keys(self, now: float) -> None:
+        cutoff = now - self.window_seconds
+        for key, dq in list(self._failures.items()):
+            if not dq or dq[-1] <= cutoff:
+                del self._failures[key]
+
     def check(self, key: str) -> None:
         now = time.monotonic()
         with self._lock:
+            self._prune_keys(now)
             dq = self._failures.get(key)
             if not dq:
+                if len(self._failures) >= self.max_keys:
+                    raise HTTPException(429, "Authentication is busy. Please try again later.")
                 return
             self._prune(dq, now)
             if len(dq) >= self.max_failures:
@@ -144,7 +154,10 @@ class AuthThrottle:
     def record_failure(self, key: str) -> None:
         now = time.monotonic()
         with self._lock:
-            dq = self._failures.setdefault(key, deque())
+            self._prune_keys(now)
+            if key not in self._failures and len(self._failures) >= self.max_keys:
+                raise HTTPException(429, "Authentication is busy. Please try again later.")
+            dq = self._failures.setdefault(key, deque(maxlen=self.max_failures))
             self._prune(dq, now)
             dq.append(now)
 

@@ -70,6 +70,7 @@ from .schemas import (
     WatchlistCreate,
 )
 from .screening import load_risk_rules, screen_disclosure, screen_numeric
+from .request_guard import RequestGuard
 
 logger = logging.getLogger(__name__)
 
@@ -291,6 +292,9 @@ def create_app(snapshot=None, home=None, backend=None, reranker=None, static_dir
         for origin in os.getenv("FINSIGHT_CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173").split(",")
         if origin.strip()
     ]
+    if "*" in origins:
+        raise ValueError("FINSIGHT_CORS_ORIGINS must contain explicit trusted origins, not '*'.")
+    app.add_middleware(RequestGuard)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=origins,
@@ -492,7 +496,13 @@ def create_app(snapshot=None, home=None, backend=None, reranker=None, static_dir
             raise HTTPException(400, "This email domain is reserved for temporary guest sessions.")
         if app_store.get_user_by_email(norm_email):
             raise HTTPException(409, "An account with this email already exists.")
-        user = app_store.create_user(norm_email, body.display_name, hash_password(body.password))
+        try:
+            user = app_store.create_user(norm_email, body.display_name, hash_password(body.password))
+        except sqlite3.IntegrityError:
+            # Handle parallel registrations for the same unique email.
+            if app_store.get_user_by_email(norm_email):
+                raise HTTPException(409, "An account with this email already exists.")
+            raise
         token, csrf_token = issue_session(app_store, user["id"])
         set_session_cookie(response, request, token)
         return {"user": user, "csrf_token": csrf_token}
