@@ -4,31 +4,7 @@ import { ChevronDown, ChevronUp } from "lucide-react";
 import { getEvaluations } from "../api";
 import { formatLatency, formatPct } from "../format";
 
-const REPORT_LABELS = {
-  portfolio_real_rules_v4: "SEC Development Benchmark (Strict Scoring)",
-  portfolio_real_rules_v3: "SEC Development Benchmark (Earlier Scoring)",
-  release_benchmark: "Release 5-Company SEC Benchmark (Current)",
-  sec_five_benchmark_qwen_v2: "5-Company SEC Benchmark (v2)",
-  sec_five_benchmark_qwen_v1: "5-Company SEC Benchmark (v1)",
-  archived_five_company_v2: "Archived 5-Company Benchmark (v2)",
-  archived_five_company_v1: "Archived 5-Company Benchmark (v1)",
-  sec_test_semantic_v2_qwen: "3-Company Held-Out Evaluation (Hybrid)",
-  sec_test_qwen3b_lexical_v2: "3-Company Held-Out Evaluation (Baseline)",
-  sec_test_rules_lexical_v2: "3-Company Held-Out Evaluation (Deterministic)",
-  sec_dev_rules_agentic_lexical: "3-Company Development Suite (Deterministic)",
-  fixture_metrics: "Synthetic Fixture Smoke Benchmark",
-  release_router_regression: "Release Query Generalization Regression",
-  release_router_holdout: "Frozen Unseen Holdout Routing Suite",
-  route_generalization_unified_qwen_v2: "Unseen Query Generalization (v2)",
-  route_generalization_semantic_qwen: "Unseen Query Generalization (Pre-Audit)",
-  route_generalization_qwen_v2: "Unseen Query Generalization (LLM-Only)",
-  route_dev_unified_qwen: "Development Routing Suite (Unified)",
-  route_challenge_unified_qwen: "Challenge Routing Suite (Unified)",
-};
-
-function labelForReport(id) {
-  return REPORT_LABELS[id] || id.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
-}
+import { challengeComparison, labelForReport } from "../evaluationReports";
 
 function AccuracyMeter({ label, value }) {
   const pct = value !== null && value !== undefined ? Math.max(0, Math.min(100, Number(value) * 100)) : 0;
@@ -92,6 +68,7 @@ export default function EvaluationTab() {
   const routing = payload?.routing_benchmarks || [];
   const cfg = payload?.config || {};
   const strictScoring = cfg.scoring_version === "strict-v2";
+  const challenge = challengeComparison(history, payload?.active_snapshot, payload?.active_kind);
   const benchmarkRole = {
     development: "Development regression",
     frozen_challenge: "Frozen challenge (declared)",
@@ -109,8 +86,8 @@ export default function EvaluationTab() {
           </span>
         </div>
         {history.length > 0 && (
-          <div className="controls-group" style={{ minWidth: "300px" }}>
-            <label htmlFor="report-select" className="field-label">Audit Report</label>
+          <div className="controls-group evaluation-report-picker">
+            <label htmlFor="report-select" className="field-label">Selected report</label>
             <select
               id="report-select"
               className="select-input"
@@ -119,13 +96,39 @@ export default function EvaluationTab() {
             >
               {history.map((h) => (
                 <option key={h.id} value={h.id}>
-                  {labelForReport(h.id)} · [{datasetLabel(h.dataset_kind)}] · {h.snapshot}
+                  {labelForReport(h.id)} · [{datasetLabel(h.dataset_kind)}] · {h.snapshot}{h.is_archived ? " · archived" : ""}
                 </option>
               ))}
             </select>
           </div>
         )}
       </section>
+
+      {challenge && (
+        <section className="panel panel-compact">
+          <div className="panel-head">
+            <h3>Frozen Challenge and Regression</h3>
+          </div>
+          <div className="evaluation-comparison-grid">
+            {[
+              ["Initial frozen challenge", challenge.initial],
+              ["After refinement (regression)", challenge.regression],
+            ].map(([label, report]) => (
+              <button key={report.id} type="button"
+                className="evaluation-result-option"
+                aria-pressed={payload?.report_id === report.id}
+                onClick={() => setSelectedReportId(report.id)}>
+                <span className="kpi-label">{label}</span>
+                <strong className="kpi-value">{formatPct(report.task_success)}</strong>
+                <span className="kpi-sub">{Math.round(report.task_success * report.n)} / {report.n} tasks passed</span>
+              </button>
+            ))}
+          </div>
+          <p className="muted-copy evaluation-comparison-note">
+            Same {challenge.initial.n} questions and scoring method. The first run was frozen before testing; the later regression followed fixes and is not an unseen evaluation.
+          </p>
+        </section>
+      )}
 
       {!payload?.available && (
         <section className="alert alert-warning">{payload?.message || "No verification report available."}</section>
@@ -192,8 +195,8 @@ export default function EvaluationTab() {
                 <AccuracyMeter label="Snapshot Citation Validity" value={agentic.citation_source_validity} />
                 <AccuracyMeter label="Answer Item Grounding" value={agentic.item_grounding_rate} />
               </>}
-              <AccuracyMeter label="Relevant Passage Recall" value={agentic.retrieval_passage_recall} />
-              <AccuracyMeter label="Gold Evidence Coverage" value={agentic.gold_passage_coverage} />
+              <AccuracyMeter label="Expected Passage Retrieval Recall" value={agentic.retrieval_passage_recall} />
+              <AccuracyMeter label="Expected Passage Coverage" value={agentic.gold_passage_coverage} />
             </div>
           </section>
 
@@ -210,7 +213,7 @@ export default function EvaluationTab() {
                       <th>Query Category</th>
                       <th className="num">Cases</th>
                       <th className="num">Task Success</th>
-                      <th className="num">Scope Acc.</th>
+                      <th className="num">Status Acc.</th>
                       <th className="num">Numeric Acc.</th>
                       <th className="num">Passage Recall</th>
                       <th className="num">MRR</th>
@@ -266,7 +269,7 @@ export default function EvaluationTab() {
             <div>
               <h3>Scope &amp; Safety Guardrails</h3>
               <span className="muted-copy">
-                Query routing accuracy and unsafe execution count on the selected routing suites.
+                Routing-only results. Unsafe-ready counts are incorrect routing decisions, not executed queries.
               </span>
             </div>
             <button type="button" className="text-btn" onClick={() => setShowRoutingHistory((v) => !v)}>
@@ -283,7 +286,7 @@ export default function EvaluationTab() {
                   <th className="num">Cases</th>
                   <th className="num">Routing Accuracy</th>
                   <th className="num">Metric Match</th>
-                  <th className="num">Unsafe Executions</th>
+                  <th className="num">Unsafe Ready</th>
                   <th className="num">Median Latency</th>
                 </tr>
               </thead>

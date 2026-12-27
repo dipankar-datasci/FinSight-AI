@@ -172,10 +172,22 @@ DEFAULT_ANALYTICS_METRICS = [
     "cash_and_equivalents",
 ]
 
+# Prefer the final release regression (including the tracked archive fallback).
+# Never choose a preferred name from a different snapshot or dataset kind.
+# Preserve the initial frozen result as separately selectable historical evidence.
 PREFERRED_REPORTS = {
-    "sec_five_fy22_24": "release_benchmark",
-    "sec_fy22_24": "sec_test_qwen3b_lexical_v2",
-    "demo": "fixture_metrics",
+    "sec_five_fy22_24": (
+        "archived_five_company_challenge_regression_final",
+        "portfolio_challenge_regression_v1",
+        "archived_five_company_development_final",
+        "portfolio_real_rules_v5",
+        "archived_five_company_frozen_initial",
+        "portfolio_frozen_challenge_v1",
+        "portfolio_real_rules_v4",
+        "release_benchmark",
+    ),
+    "sec_fy22_24": ("sec_test_qwen3b_lexical_v2",),
+    "demo": ("fixture_metrics",),
 }
 
 
@@ -208,6 +220,8 @@ def _discover_reports(snapshot_name: str, snapshot_kind: str) -> tuple[Path | No
             metrics = load(metrics_file)
         except (ValueError, OSError):
             continue
+        if not isinstance(cfg, dict) or not isinstance(metrics, dict) or not metrics:
+            continue
         if cfg.get("evaluation_type") == "routing_only":
             routing_reports.append(
                 {
@@ -237,6 +251,12 @@ def _discover_reports(snapshot_name: str, snapshot_kind: str) -> tuple[Path | No
                 "backend": cfg.get("backend"),
                 "query_router": cfg.get("query_router", "legacy"),
                 "reranker": cfg.get("reranker"),
+                "benchmark_role": cfg.get("benchmark_role"),
+                "scoring_version": cfg.get("scoring_version"),
+                "case_sha256": cfg.get("case_sha256"),
+                "manifest_sha256": cfg.get("manifest_sha256"),
+                "index_sha256": cfg.get("index_sha256"),
+                "facts_sha256": cfg.get("facts_sha256"),
                 "n": agentic.get("n"),
                 "task_success": agentic.get("task_success"),
                 "numeric_accuracy": agentic.get("numeric_accuracy"),
@@ -249,18 +269,33 @@ def _discover_reports(snapshot_name: str, snapshot_kind: str) -> tuple[Path | No
             }
         )
 
-    preferred_name = PREFERRED_REPORTS.get(snapshot_name)
+    matching = {
+        r["id"]: r for r in answer_reports
+        if r["snapshot"] == snapshot_name and r.get("dataset_kind") == snapshot_kind
+    }
     default_path: Path | None = None
-    if preferred_name and preferred_name in report_paths:
-        default_path = report_paths[preferred_name]
+    for preferred_name in PREFERRED_REPORTS.get(snapshot_name, ()):
+        if preferred_name in matching:
+            default_path = report_paths[preferred_name]
+            break
     if default_path is None and snapshot_kind == "synthetic" and reports_dir.is_dir():
         fixture_metrics = reports_dir / "fixture_metrics.json"
-        if fixture_metrics.is_file():
-            default_path = fixture_metrics
-    if default_path is None and answer_reports:
-        matching = [r for r in answer_reports if r["snapshot"] == snapshot_name and r.get("dataset_kind") == snapshot_kind]
-        if matching:
-            default_path = report_paths[matching[-1]["id"]]
+        fixture_config = reports_dir / "fixture_run_config.json"
+        if fixture_metrics.is_file() and fixture_config.is_file():
+            try:
+                cfg = load(fixture_config)
+                if cfg.get("snapshot") == snapshot_name and cfg.get("dataset_kind") == snapshot_kind:
+                    default_path = fixture_metrics
+            except (ValueError, OSError, AttributeError):
+                pass
+    if default_path is None and matching:
+        # A directory name is not a chronology. Favor strict reports, then date.
+        latest = max(matching.values(), key=lambda r: (
+            r.get("scoring_version") == "strict-v2",
+            str(r.get("created_at") or ""),
+            r["id"],
+        ))
+        default_path = report_paths[latest["id"]]
 
     return default_path, answer_reports, routing_reports, report_paths
 
