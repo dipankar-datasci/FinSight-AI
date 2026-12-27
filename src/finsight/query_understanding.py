@@ -357,6 +357,79 @@ def metric_mentions(question: str) -> list[dict]:
     return [{"metric": m, "span": span, "method": "catalog_alias"} for _, _, m, span in _spans(question)[1]]
 
 
+def fiscal_year_mentions(question: str) -> list[tuple[int, int]]:
+    """Return explicit four-digit years and unambiguous FY22/FY23-style mentions."""
+    return [
+        (int(match.group(1)) if match.group(1) else 2000 + int(match.group(2)), match.start())
+        for match in re.finditer(
+            r"\b(?:fy\s*)?((?:19|20)\d{2})\b|\bfy\s*([23]\d)\b", question, re.I
+        )
+    ]
+
+
+def fiscal_year_scope(question: str) -> tuple[list[int], str]:
+    """Resolve explicit years and inclusive ranges consistently for direct and chat queries."""
+    years = {year for year, _ in fiscal_year_mentions(question)}
+    year_token = r"(?:(?:FY\s*)?(?:19|20)\d{2}|FY\s*[23]\d)"
+    for match in re.finditer(
+        rf"\b({year_token})\s*(?:to|through|[-–])\s*({year_token})\b", question, re.I
+    ):
+        a, b = (fiscal_year_mentions(group)[0][0] for group in match.groups())
+        if b < a or b - a > 9:
+            return sorted(years), "Choose a supported range of up to 10 fiscal years."
+        years.update(range(a, b + 1))
+    return sorted(years), ""
+
+
+def paired_scope_issue(
+    question: str, aliases: dict[str, list[str]], tickers: list[str], years: list[int]
+) -> str:
+    """The engine supports shared issuer/year/metric grids, not pair-specific assignments.
+
+    Stop on interleaved mentions of multiple values on two axes or an explicit
+    'respectively' assignment rather than silently expanding the requested grid.
+    This is a conservative syntax guard, not a complete semantic parser.
+    """
+    text, metric_hits = _spans(question)
+    issuer_hits = [
+        (ticker, match.start())
+        for ticker in tickers
+        for name in {ticker, *aliases.get(ticker, [])}
+        if norm(name)
+        for match in re.finditer(r"\b" + re.escape(norm(name)) + r"\b", text)
+    ]
+    year_hits = [(year, position) for year, position in fiscal_year_mentions(text) if year in years]
+    metric_positions = [(metric, start) for start, _, metric, _ in metric_hits]
+    metrics = {metric for metric, _ in metric_positions}
+    message = (
+        "This question appears to assign different companies, fiscal years or metrics "
+        "to different requests. FinSight compares shared scopes only. "
+        "Ask each company/year/metric question separately, or specify the same years "
+        "and metrics for all selected companies."
+    )
+
+    varying_count = sum((len(tickers) > 1, len(years) > 1, len(metrics) > 1))
+    if varying_count >= 2 and re.search(r"\brespectively\b", text):
+        return message
+
+    axes = [
+        hits
+        for hits in (issuer_hits, year_hits, metric_positions)
+        if len({value for value, _ in hits}) > 1
+    ]
+    for index, left in enumerate(axes):
+        left_positions = [position for _, position in left]
+        for right in axes[index + 1:]:
+            right_positions = [position for _, position in right]
+            if (
+                min(left_positions) < max(right_positions)
+                and min(right_positions) < max(left_positions)
+            ):
+                return message
+
+    return ""
+
+
 def _is_independent_clause(side: str) -> bool:
     """True if one side of 'and' expresses a standalone metric or disclosure clause."""
     if not side or len(side.split()) < 1:

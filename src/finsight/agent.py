@@ -25,6 +25,8 @@ from .models import get_backend
 from .query_understanding import (
     NARRATIVE,
     SemanticMapper,
+    fiscal_year_scope,
+    paired_scope_issue,
     route,
     scope_issue,
     unsupported_numeric_operation,
@@ -158,17 +160,10 @@ def scope_for(query: Query, manifest: dict, aliases: dict[str, list[str]]):
             re.search(r"\b" + re.escape(n) + r"\b", q, re.I) for n in names
         ):
             explicit.add(t)
-    mentioned_years = {int(y) for y in re.findall(r"\b(?:FY\s*)?((?:19|20)\d{2})\b", q, re.I)}
-    range_match = re.search(
-        r"\b(?:FY\s*)?((?:19|20)\d{2})\s*(?:to|through|[-–])\s*(?:FY\s*)?((?:19|20)\d{2})\b",
-        q,
-        re.I,
-    )
-    if range_match:
-        a, b = map(int, range_match.groups())
-        if b < a or b - a > 9:
-            return [], [], "Choose a supported range of up to 10 fiscal years."
-        mentioned_years.update(range(a, b + 1))
+    explicit_years, year_issue = fiscal_year_scope(q)
+    if year_issue:
+        return [], [], year_issue
+    mentioned_years = set(explicit_years)
     selected = {t.upper() for t in query.tickers}
     sel_years = set(query.fiscal_years)
     if explicit and selected and not explicit <= selected:
@@ -181,6 +176,9 @@ def scope_for(query: Query, manifest: dict, aliases: dict[str, list[str]]):
         return [], [], "Select company and fiscal year, or include them explicitly."
     if not set(tickers) <= known.keys() or not set(years) <= years_supported:
         return [], [], "Company or fiscal year is not in this snapshot."
+    pair_issue = paired_scope_issue(q, aliases, tickers, years)
+    if pair_issue:
+        return [], [], pair_issue
     return tickers, years, ""
 
 

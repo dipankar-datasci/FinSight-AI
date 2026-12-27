@@ -19,13 +19,12 @@ from .query_understanding import (
     SUB_ANNUAL,
     SUB_UNIT,
     metric_mentions,
+    fiscal_year_scope,
     unsupported_reason,
     unresolved_subrequest,
     unsupported_numeric_operation,
 )
 
-_YEAR_RE = re.compile(r"\b(?:fy\s*)?(20\d{2})\b", re.I)
-_YEAR_SHORT_RE = re.compile(r"\bfy\s*([23]\d)\b", re.I)
 _PRONOUN_RE = re.compile(r"\b(it|its|they|them|their|that company|that firm|same company)\b", re.I)
 _TOPIC_RE = re.compile(
     r"\b(risks?|risk factors?|cyber\w*|regulatory|regulation|privacy|antitrust|litigation|"
@@ -91,10 +90,7 @@ def extract_tickers_from_text(text: str, available_tickers: set[str]) -> tuple[l
 
 
 def extract_years_from_text(text: str) -> list[int]:
-    years = {int(y) for y in _YEAR_RE.findall(text)}
-    for short in _YEAR_SHORT_RE.findall(text):
-        years.add(2000 + int(short))
-    return sorted(years)
+    return fiscal_year_scope(text)[0]
 
 
 def extract_metrics_from_text(text: str) -> list[str]:
@@ -166,7 +162,7 @@ def resolve_follow_up(
     ctx_topic = str(ctx.get("topic") or "").strip()
 
     msg_tickers, outside_tickers = extract_tickers_from_text(msg, available_tickers)
-    msg_years = extract_years_from_text(msg)
+    msg_years, year_issue = fiscal_year_scope(msg)
     msg_metrics = extract_metrics_from_text(msg)
     msg_topic = extract_topic_from_text(msg)
     has_pronoun = bool(_PRONOUN_RE.search(msg))
@@ -183,6 +179,16 @@ def resolve_follow_up(
             metrics_hint=[],
             topic_hint="",
             reason=unsup,
+        )
+    if year_issue:
+        return ResolvedTurn(
+            action="clarify",
+            standalone_question=msg,
+            tickers=msg_tickers or ctx_tickers,
+            fiscal_years=msg_years or ctx_years,
+            metrics_hint=[],
+            topic_hint="",
+            reason=year_issue,
         )
     operation_tickers = msg_tickers or ctx_tickers or [
         t for t in (explicit_tickers or []) if t in available_tickers
