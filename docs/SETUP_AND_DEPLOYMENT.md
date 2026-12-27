@@ -1,137 +1,150 @@
-# Setup, Local Execution & Deployment Guide
+# Setup and deployment
 
-This guide covers cloning, local CPU execution, application persistence (`app_data/`), and Docker deployment.
+All commands assume the repository root. Python 3.12 and Node.js 22 are recommended for native execution; Docker Compose is sufficient for the bundled demo. Use the base install before optional ML dependencies. No paid model API is required.
 
----
-
-## 1. Prerequisites
-
-- **Python**: 3.12+
-- **Node.js**: 20+ (to rebuild `frontend/dist`)
-- **Ollama**: https://ollama.com (`ollama pull qwen2.5:3b`)
-- **Hardware**: Verified on dual-core CPU laptop with 8 GB RAM (`FINSIGHT_DEVICE=cpu`).
-
----
-
-## 2. Local Installation (Windows PowerShell)
+## Local native setup
 
 ```powershell
-git clone https://github.com/dipankar-datasci/FinSight-AI.git
-cd FinSight-AI
-
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt -r requirements-dev.txt
+python -m pip check
 
-pip install -r requirements.txt -r requirements-dev.txt
-pip install -r requirements-ml.txt
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 
-Copy-Item .env.example .env
-```
+python -m finsight demo-init --snapshot demo
+python -m finsight validate --snapshot demo
 
-### Environment Variables (`.env`)
+Push-Location frontend
+npm ci
+node --test
+npm run build
+Pop-Location
 
-| Variable | Default | Description |
-|---|---|---|
-| `SEC_USER_AGENT` | *(empty)* | Required only when ingesting fresh filings from SEC EDGAR |
-| `FINSIGHT_HOME` | `data` | Root directory containing read-only snapshots |
-| `FINSIGHT_SNAPSHOT` | `demo` | Active snapshot (`demo`, `sec_fy22_24`, or `sec_five_fy22_24`) |
-| `FINSIGHT_APP_DB` | `app_data/finsight.sqlite` | Separate writable SQLite DB for users, sessions, chats, watchlists, memos, and provenance cache |
-| `FINSIGHT_ALLOW_REGISTRATION` | `1` | Allow self-service signup (`0` disables open registration on remote demos) |
-| `FINSIGHT_ALLOW_GUEST` | `0` | Enable isolated temporary guest workspaces for an intentional demo |
-| `FINSIGHT_COOKIE_SECURE` | *(auto)* | Set `true` behind HTTPS reverse proxy; leave empty for local loopback HTTP |
-| `FINSIGHT_DEMO_EMAIL` | *(empty)* | Optional env-provisioned demo account email (never hardcode passwords in Git) |
-| `FINSIGHT_DEMO_PASSWORD` | *(empty)* | Password for optional env-provisioned demo account (`>= 8` characters) |
-| `FINSIGHT_BACKEND` | `rules` | Inference backend (`rules`, `ollama`, or `hf`) |
-| `FINSIGHT_OLLAMA_URL` | `http://127.0.0.1:11434` | Ollama server URL |
-| `FINSIGHT_OLLAMA_MODEL` | `qwen2.5:3b` | Ollama model tag |
-| `FINSIGHT_QUERY_ROUTER` | `semantic` | Default Unified Hybrid Router (`legacy` reproduces baseline routing) |
-| `FINSIGHT_RERANKER` | `lexical` | Fast CPU lexical reranker (`bge` optional cross-encoder) |
-| `FINSIGHT_DEVICE` | `cpu` | Device (`cpu` or `cuda`) |
-| `FINSIGHT_TOP_K` | `4` | Evidence chunks retrieved per query |
-
----
-
-## 3. Running Locally
-
-```powershell
-# 1. Pull Ollama model & verify snapshot
-ollama pull qwen2.5:3b
-python -m finsight validate --snapshot sec_five_fy22_24
-
-# 2. Build frontend production bundle (optional if dist/ already exists)
-Push-Location frontend; npm ci; npm run build; Pop-Location
-
-# 3. Run FastAPI (serves API + compiled UI on http://127.0.0.1:8000)
-$env:FINSIGHT_SNAPSHOT = "sec_five_fy22_24"
-$env:FINSIGHT_BACKEND = "ollama"
-$env:FINSIGHT_OLLAMA_MODEL = "qwen2.5:3b"
-$env:FINSIGHT_QUERY_ROUTER = "semantic"
-uvicorn finsight.api:app --host 127.0.0.1 --port 8000
-```
-
----
-
-## 4. Docker & Compose Deployment
-
-`compose.yaml` mounts persistent volumes for snapshot data (`finsight_data:/app/data`), persistent user watchlists & memos (`finsight_app_data:/app/app_data` via `FINSIGHT_APP_DB`), and read-only `reports/`:
-
-```powershell
-# Lightweight demo container
+$env:FINSIGHT_HOME = "data"
 $env:FINSIGHT_SNAPSHOT = "demo"
 $env:FINSIGHT_BACKEND = "rules"
-docker compose up --build
+$env:FINSIGHT_RERANKER = "lexical"
+$env:FINSIGHT_ALLOW_GUEST = "1"
+$env:FINSIGHT_ALLOW_REGISTRATION = "0"
+$env:FINSIGHT_COOKIE_SECURE = "0"
+$env:FINSIGHT_CORS_ORIGINS = "http://127.0.0.1:8000"
+python -m uvicorn finsight.api:app --host 127.0.0.1 --port 8000
 ```
 
-The image includes the risk-rule configuration and a fresh synthetic fixture benchmark under `/app/bundled_reports`. Compose defaults to that benchmark directory; set `FINSIGHT_DOCKER_REPORTS_DIR=/app/reports` to browse your read-only host benchmark reports instead.
+Open http://127.0.0.1:8000 and select **Explore as Guest**. The built React UI is served by FastAPI. The synthetic fixture requires no PyTorch, BGE or Ollama. Use `python -m pytest -q` for backend tests.
 
-For real SEC snapshots (`sec_five_fy22_24`), build with `INSTALL_ML=true`, bind-mount your prepared `./data:/app/data:ro`, set `FINSIGHT_SNAPSHOT=sec_five_fy22_24`, and choose `FINSIGHT_BACKEND=rules` or configure Ollama at `host.docker.internal:11434`. The BGE index requires the ML dependencies even with the rules backend. The model may need to be downloaded on first analysis.
+For frontend development, `npm run dev` in `frontend/` runs the Vite development server; follow the proxy configuration in `frontend/vite.config.js` and keep exact allowed origins in `FINSIGHT_CORS_ORIGINS`.
 
-`GET /live` checks process liveness. `GET /health` returns HTTP 503 if required artifacts, metadata, risk rules or configured ML dependencies are missing/invalid. It does not load models or perform full integrity verification; run `finsight validate` and a smoke query separately. API disk trace logging is disabled by default; if needed, configure a private writable directory outside the dataset using `FINSIGHT_TRACE_DIR` (or `FINSIGHT_DOCKER_TRACE_DIR` in Compose). Trace files can contain research questions.
+## SEC snapshot and optional models
 
-> Validate each deployment with a fresh container build and smoke test. Default Compose serving binds to `127.0.0.1` loopback (host port configurable via `FINSIGHT_DOCKER_PORT`); protect non-local deployments behind HTTPS/authentication.
+The existing virtual environment may be reused. Install a compatible CPU PyTorch build and ML dependencies:
 
+```powershell
+python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+python -m pip install -r requirements-ml.txt
+python -m pip check
+```
 
-### Optional recruiter guest access
+Prepare or copy `data/sec_five_fy22_24` according to [Data pipeline](DATA_PIPELINE.md). The real BGE index needs ML dependencies even when using the rules backend. Models can download on first neural query, so allow time and network access for initialization.
 
-For local smoke testing, enable `FINSIGHT_ALLOW_GUEST=1` and set
-`FINSIGHT_ALLOW_REGISTRATION=0`. The login screen offers **Explore as Guest**
-without email or password. Each browser session owns its own temporary
-conversations, watchlists, memos and cached research. Existing registered users
-retain their accounts.
+```powershell
+python -m finsight validate --snapshot sec_five_fy22_24
 
-Guest sessions expire after two hours (absolute; activity does not extend them).
-Each allows 60 authenticated state-changing/research request attempts, excluding
-logout. Failed attempts that pass authentication and CSRF may also count. Reads
-and exports remain available until expiration. At most 20 guest accounts may
-be issued within their overlapping session lifetimes, even after logout or
-application restart. Expired guest-owned data is removed on application startup
-or a subsequent guest-session creation, after a one-hour grace period; it is
-not an immediate deletion guarantee. Do not enter personal or confidential data.
+$env:FINSIGHT_SNAPSHOT = "sec_five_fy22_24"
+$env:FINSIGHT_BACKEND = "rules"
+$env:FINSIGHT_RERANKER = "lexical"
+$env:FINSIGHT_QUERY_ROUTER = "semantic"
+python -m uvicorn finsight.api:app --host 127.0.0.1 --port 8000
+```
 
-For a public deployment use HTTPS, secure cookies, an isolated demo database,
-disabled open registration, and no disk traces. Guest quotas and the application-level HTTP guard limit the workload, but do
-not replace ingress protection, network and connection limits, or monitoring. Do not expose the local Compose
-service directly to the internet.
+An optional Ollama backend uses a local service: install Ollama separately, run `ollama pull qwen2.5:3b`, and set `FINSIGHT_BACKEND=ollama` and `FINSIGHT_OLLAMA_MODEL=qwen2.5:3b`. The Hugging Face backend is an optional experiment; use compatible acceleration/quantization dependencies and suitable hardware. Neither option is necessary for the verified rules release.
 
-### Single-worker public-demo request bounds
+## Docker Compose
 
-The API enforces a 64 KiB request-body limit, 4 KiB request-target limit, and
-10-second body-read timeout before parsing. The process-local guard allows up
-to 300 API request attempts per minute globally and 120 per client peer per
-minute. Guest entry is capped at four attempts per peer per 15 minutes; password
-login and registration share 12 attempts per peer per minute and 30 globally
-per minute. The service admits at most 16 simultaneous API operations, including
-at most two password-authentication operations. The existing single-flight
-analysis lock and SQLite guest quotas remain separate protections. Requests
-may receive HTTP 429 with a Retry-After header when the guard is full.
+### Self-contained synthetic demo
 
-These fixed limits are conservative defaults for a single-worker portfolio
-demo, not distributed or persistent rate limiting. In-memory counters reset on
-process restart; guest issuance and action quotas remain in SQLite. A shared
-reverse proxy may group visitors under one peer unless the server is configured
-to trust that specific proxy. Configure forwarding only for known proxy
-addresses; never trust arbitrary client forwarding headers. In remote HTTPS
-hosting explicitly use `FINSIGHT_COOKIE_SECURE=1`, and configure
-`FINSIGHT_CORS_ORIGINS` to the exact required origins (wildcards are rejected).
-The health probes and static assets are outside the API traffic budgets.
-Use provider-level ingress limits and monitoring for public access.
+```powershell
+$env:FINSIGHT_SNAPSHOT = "demo"
+$env:FINSIGHT_BACKEND = "rules"
+$env:INSTALL_ML = "false"
+$env:FINSIGHT_ALLOW_GUEST = "1"
+$env:FINSIGHT_ALLOW_REGISTRATION = "0"
+$env:FINSIGHT_COOKIE_SECURE = "0"
+$env:FINSIGHT_DOCKER_PORT = "8002"
+$env:FINSIGHT_CORS_ORIGINS = "http://127.0.0.1:8002"
+
+docker compose -p finsight-demo up -d --build
+docker compose -p finsight-demo ps
+Invoke-RestMethod http://127.0.0.1:8002/live
+Invoke-RestMethod http://127.0.0.1:8002/health
+```
+
+The Dockerfile generates a fresh synthetic fixture and measured fixture report. The named data and app-data volumes are distinct. The default report directory is `/app/bundled_reports`. Open http://127.0.0.1:8002 to explore the demo.
+
+### Real SEC data (local)
+
+Use an existing validated snapshot under `data/`. Use the SEC override to bind-mount data read-only and provide a model cache. Build with ML enabled; the image and neural model need more disk and RAM than the synthetic demo.
+
+```powershell
+$env:INSTALL_ML = "true"
+$env:FINSIGHT_SNAPSHOT = "sec_five_fy22_24"
+$env:FINSIGHT_BACKEND = "rules"
+$env:FINSIGHT_DOCKER_PORT = "8003"
+$env:FINSIGHT_CORS_ORIGINS = "http://127.0.0.1:8003"
+$env:FINSIGHT_DOCKER_REPORTS_DIR = "/app/reports"
+
+docker compose -p finsight-sec -f compose.yaml -f compose.sec.yaml up -d --build
+docker compose -p finsight-sec -f compose.yaml -f compose.sec.yaml ps
+Invoke-RestMethod http://127.0.0.1:8003/health
+```
+
+This configuration mounts host `reports/` read-only. Generate SEC evaluation runs there (see [Evaluation](EVALUATION.md)) or copy the archived run directories with their original metrics/config files into host report directories named `archived_five_company_development_final`, `archived_five_company_frozen_initial` and `archived_five_company_challenge_regression_final`. These names are recognized by report discovery. The Docker image does not currently bundle the historical SEC reports or real SEC snapshot. Use separate Compose project names to keep local demo and SEC workspaces separate.
+
+Stop a deployment with the corresponding `docker compose -p <name> ... stop` command. Do not use `down -v` unless you intend to delete named volumes.
+
+## Configuration
+
+Set environment variables or use the ignored `.env` template. Never commit real contact details, credentials, application SQLite files or private trace logs.
+
+| Variable | Purpose |
+|---|---|
+| `SEC_USER_AGENT` | Real contact identity for SEC ingestion only |
+| `FINSIGHT_HOME`, `FINSIGHT_SNAPSHOT` | Dataset parent and active snapshot |
+| `FINSIGHT_APP_DB` | Separate writable application database; default `app_data/finsight.sqlite` |
+| `FINSIGHT_BACKEND` | `rules` (default), `ollama` or `hf` |
+| `FINSIGHT_QUERY_ROUTER` | `semantic` (default) or historical `legacy` |
+| `FINSIGHT_RERANKER` | `lexical` (default) or `bge` |
+| `FINSIGHT_DEVICE`, `FINSIGHT_TOP_K` | Compute device (CPU default) and retrieval count (4 default) |
+| `FINSIGHT_USE_FAISS` | Opt-in exact native index support; not required for NumPy search |
+| `FINSIGHT_BGE_REVISION`, `FINSIGHT_RERANK_REVISION`, `FINSIGHT_HF_REVISION` | Optional model revision pins |
+| `FINSIGHT_ALLOW_REGISTRATION` | Defaults to enabled locally; disable for a bounded public demo |
+| `FINSIGHT_ALLOW_GUEST` | Defaults to disabled; enable explicitly for temporary guest access |
+| `FINSIGHT_COOKIE_SECURE` | Use `1` for HTTPS and `0` only for loopback HTTP; unset/blank uses scheme detection |
+| `FINSIGHT_CORS_ORIGINS` | Exact allowed browser origins, comma-separated; no wildcard |
+| `FINSIGHT_REPORTS_DIR`, `FINSIGHT_EVAL_REPORT` | Optional report directory / explicit metrics-file override |
+| `FINSIGHT_TRACE_DIR` | Optional private disk trace path; leave blank to disable |
+| `FINSIGHT_DEMO_EMAIL`, `FINSIGHT_DEMO_PASSWORD` | Optional environment-provisioned account; leave blank when unnecessary |
+
+For Compose, use `FINSIGHT_DOCKER_PORT`, `FINSIGHT_DOCKER_REPORTS_DIR` and `FINSIGHT_DOCKER_TRACE_DIR` to configure the host port and in-container paths. See `compose.yaml` for the complete mapping.
+
+## Health and troubleshooting
+
+- `GET /live`: process liveness regardless of dataset availability.
+- `GET /health`: metadata, required artifacts, risk rules and runtime dependency readiness; HTTP 503 when incomplete. Engine/model loading is lazy.
+- Run `finsight validate` for structural verification; then execute a numeric and a narrative smoke query for the real corpus.
+- HTTP 401 before guest/login is normal. For CSRF/origin failures, use the correct same-origin URL and check cookie/CORS configuration.
+- HTTP 429 indicates a traffic, guest, password or analysis budget was reached. Respect Retry-After when supplied.
+- For missing SEC evaluation results, verify the report directory, run configuration and active dataset. The UI does not silently treat fictional metrics as SEC results.
+
+## Public deployment requirements
+
+A complete deployment needs a running Python backend, not just hosted Vite static files. Do not expose the local Compose loopback service directly to the internet. Use HTTPS, exact allowed origins, secure cookies, disabled open registration, an isolated writable demo database, bounded guest access, disabled disk traces, and provider-level ingress/connection limits. Keep one worker for this design; monitor resource usage and verify behavior from a separate browser session. Public hosting is a separate deployment step and has not been verified by the local smoke tests.
+
+### Guest and HTTP guard limits
+
+Guest sessions expire after two hours without sliding renewal. Each guest has 60 authenticated write/research attempts (excluding logout); reads/exports remain available until expiry. Failed authenticated/CSRF-valid writes may count. At most 20 guest accounts may be issued within overlapping lifetimes, even after logout or restart. Expired guest data is cleaned on application startup or later guest issuance after a one-hour grace period, not immediately.
+
+The API limits request bodies to 64 KiB, request targets to 4 KiB, body reads to 10 seconds, global traffic to 300 API attempts/minute and each peer to 120/minute. Guest entry has four attempts per peer per 15 minutes; password login/registration has 12 per peer and 30 globally per minute. At most 16 API operations and two password operations can be simultaneous. The analysis lock and persistent SQLite guest budgets are distinct. In-memory counters reset on restart and are not distributed. Trust forwarded client headers only from known proxies. Health probes and static assets are outside API rate budgets.
+
+Guest sessions are temporary research workspaces; they are not a privacy or deletion guarantee. Do not enter personal or confidential information.

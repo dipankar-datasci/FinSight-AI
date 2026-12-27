@@ -1,98 +1,81 @@
-# Evaluation Methodology & Historical Release Results
+# Evaluation methodology and results
 
-FinSight AI separates **end-to-end answer/retrieval evaluation** (`finsight evaluate`), **query routing benchmarks** (`finsight routing-eval`), and **feature/API verification** (`pytest`). All metrics below were measured locally on CPU using `BAAI/bge-small-en-v1.5` and Ollama `qwen2.5:3b` (`lexical` reranker).
+FinSight separates answer/retrieval evaluation (`finsight evaluate`), routing-only evaluation (`finsight routing-eval`) and software/API regression tests (`pytest` and Node's test runner). The scores measure finite labeled datasets, not the accuracy of every possible financial question.
 
-## Current scoring contract: strict-v2
+## Latest strict-v2 SEC results
 
-New answer evaluations record `scoring_version`, `benchmark_role`, case
-count, case hash, snapshot hashes, model settings and code hash in the run
-configuration. The five-company v1 cases were repeatedly used for development;
-their results must be described as **development regression**, even if every
-case passes. Older reports without a scoring version use the historical
-contract and should not be compared directly with strict-v2 task success.
+All three runs used the same historical five-company snapshot (`sec_five_fy22_24`), rules backend, semantic router, BGE-small-en-v1.5 embedding and lexical reranking, agentic mode, CPU and top-k 4. The recorded model settings include optional model names; this does not imply the rules runs used generative Qwen inference.
 
-A successful strict-v2 case requires the expected status, all labeled numeric
-cells (single matching row with correct unit and tolerance), all labeled
-grounded passages, no extra or duplicated numeric predictions, no claims
-outside labeled issuer/year groups, and verifiable source references for every
-answer item. Abstention cases must not return substantive answer content.
-Diagnostic non-valued missing rows are allowed on non-answered responses.
+| Metric | Development (30 cases) | Initial challenge (30 cases) | Challenge after fixes (30 cases) |
+|---|---:|---:|---:|
+| Task success | 30/30 (100%) | 24/30 (80%) | 29/30 (96.67%) |
+| Status accuracy | 100% | 86.67% | 100% |
+| Expected numeric cell accuracy | 23/23 (100%) | 23/25 (92%) | 25/25 (100%) |
+| Numeric precision | 100% | 100% | 100% |
+| Numeric scope accuracy | 100% | 100% | 100% |
+| Expected passage coverage | 14/14 (100%) | 7/12 (58.33%) | 10/12 (83.33%) |
+| Retrieval passage recall | 14/14 (100%) | 10/12 (83.33%) | 12/12 (100%) |
+| Narrative MRR | 0.7727 | 0.8000 | 1.0000 |
+| Citation ID and source validity | 100% | 100% | 100% |
+| Answer-item grounding | 45/45 (100%) | 39/39 (100%) | 45/45 (100%) |
+| Unexpected/duplicate numeric rows or outside-scope claims | 0 | 0 | 0 |
+| Median latency | 76.27 ms | 13.55 ms | 13.15 ms |
+| P95 latency | 6,323.75 ms | 730.69 ms | 687.27 ms |
 
-Metrics:
-- **Expected numeric cell accuracy**: correctly matched gold cells / all gold cells.
-- **Numeric precision**: correctly matched gold cells / all predicted valued or successful rows.
-- **Numeric scope accuracy**: fraction of cases without extra or duplicate numeric predictions.
-- **Citation ID reference validity**: evidence-ID references found in returned citations.
-- **Snapshot citation validity**: references matching actual snapshot citation identity,
-  text, issuer/year, document and source URL.
-- **Answer item grounding**: returned rows/claims with nonempty source references
-  that support the issuer/year, metric or ratio input lineage, or exact quote.
-- **Gold passage coverage**: labeled passages present in verified output quotes.
-- **Retrieval recall and MRR**: labeled passages found in retrieved chunks and
-  reciprocal rank of the first such chunk.
+Source: archived metrics and configuration files generated on December 27, 2026. Latencies are local benchmark measurements, not public-service response-time guarantees; different run ordering and CPU/model warm-up affect them.
 
-Missing evidence references reduce item grounding, even when the ID-validity
-denominator is empty. These are automated structural/source checks, not a human
-judgment of every answer, relevance of every same-scope quote, or independent
-verification of extracted XBRL values. A frozen challenge should be authored
-and checked against original filings before its first model run; never tune
-on it and keep calling it unseen. `--benchmark-role frozen_challenge` records
-the author's declared role, not an independent certification.
+| Run | Labels | Metrics | Configuration | Flagged cases |
+|---|---|---|---|---|
+| Development final | [Cases](evaluation_artifacts/five_company/five_company_benchmark_v1.jsonl) | [Metrics](evaluation_artifacts/five_company/development_final/metrics.json) | [Config](evaluation_artifacts/five_company/development_final/run_config.json) | [Failures](evaluation_artifacts/five_company/development_final/failure_analysis.md) |
+| Initial frozen challenge | [Cases](evaluation_artifacts/five_company/five_company_frozen_challenge_v1.jsonl) | [Metrics](evaluation_artifacts/five_company/frozen_initial/metrics.json) | [Config](evaluation_artifacts/five_company/frozen_initial/run_config.json) | [Failures](evaluation_artifacts/five_company/frozen_initial/failure_analysis.md) |
+| Challenge regression | Same frozen cases | [Metrics](evaluation_artifacts/five_company/challenge_regression_final/metrics.json) | [Config](evaluation_artifacts/five_company/challenge_regression_final/run_config.json) | [Failures](evaluation_artifacts/five_company/challenge_regression_final/failure_analysis.md) |
 
-The tables below are historical pre-strict-scoring runs retained for
-reproducibility; they are not current strict-v2 results.
+## Benchmark construction and freeze policy
 
----
+The development cases were repeatedly used to improve the system. The frozen challenge was authored and labeled ahead of its first model run from a source packet collected from original SEC CompanyFacts observations and filing excerpts. The [source-review record](evaluation_artifacts/five_company/five_company_frozen_challenge_v1_sources.json) documents reference inputs, formulas, expected text and the original case hash. This was **AI-assisted review, not independent human or external audit**.
 
-## 1. Phase 5 Release Benchmark Results (`2026-12-26`)
+The 30 challenge cases contain 12 numeric, four comparison, five narrative, three mixed, two risk-delta and four abstention tasks. The initial result is preserved. Later changes fixed general routing and evidence-selection defects identified during diagnosis; the improved result on the same cases must be labeled a development regression, not unseen testing.
 
-### 1.1 Five-Company End-to-End SEC Benchmark (`sec_five_fy22_24`, n = 30 cases)
+After inspecting the first challenge, the benchmark was not altered to remove failures. One remaining regression failure (`five-frozen-v1-25`) returns an answered status and two grounded claims, but neither exact expected passage. This is a real metric failure, not evidence that the entire answer was independently judged incorrect. Exact-passage coverage can penalize alternative supporting excerpts.
 
-| Run | Snapshot / Model | Task Success | Status Acc. | Numeric Acc. | Passage Recall | Gold Coverage | MRR | Citation ID Validity | Median Latency | p95 Latency |
-|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| **Release (`reports/release_benchmark`)** | `sec_five_fy22_24` / `qwen2.5:3b` / `semantic` | **86.67%** (`26/30`) | **96.67%** (`29/30`) | **95.65%** (`22/23`) | **100.0%** (`14/14`) | **78.57%** (`11/14`) | **0.7727** | **100.0%** | **72.68 ms** | **65.86 s** |
-| *Archived v2 (`docs/evaluation_artifacts/five_company/v2`)* | `sec_five_fy22_24` / `qwen2.5:3b` / `semantic` | 90.0% (`27/30`) | 100.0% (`30/30`) | 100.0% (`23/23`) | 100.0% (`14/14`) | 78.57% (`11/14`) | 0.7727 | 100.0% | 32.65 ms | 43.84 s |
+## Scoring contract (strict-v2)
 
-#### Breakdown by Query Family (`reports/release_benchmark`)
+A successful task requires the expected status, every labeled numeric cell (unique matching row, correct unit, within tolerance), all labeled grounded passages, no extra/duplicate valued numeric rows, no out-of-scope claims and supported source references for every answer item. Abstention cases must not return substantive answers. Non-valued diagnostic rows can be allowed on non-answered responses.
 
-| Family | n | Task Success | Status Acc. | Numeric Acc. | Passage Recall | MRR | Median Latency |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| `abstention` | 4 | 100.0% | 100.0% | — | — | — | 9.50 ms |
-| `comparison` | 3 | 100.0% | 100.0% | 100.0% (`8/8`) | — | — | 31.74 ms |
-| `mixed` | 3 | 100.0% | 100.0% | 100.0% (`3/3`) | 100.0% | 0.6111 | 40.85 s |
-| `narrative` | 5 | 80.0% | 100.0% | — | 100.0% | 0.8667 | 29.22 s |
-| `numeric` | 12 | 91.67% | 91.67% | 91.67% (`11/12`) | — | — | 22.36 ms |
-| `risk_delta` | 3 | 33.33% | 100.0% | — | 100.0% | 0.7778 | 65.86 s |
+- **Expected numeric accuracy:** correctly matched gold cells / all gold cells.
+- **Numeric precision:** matched gold cells / predicted valued or successful rows.
+- **Numeric scope accuracy:** cases without extra/duplicate numeric predictions / cases.
+- **Expected passage coverage:** gold passages present in verified output quotes.
+- **Retrieval recall:** gold passages present in retrieved chunks.
+- **MRR:** mean reciprocal rank of the first matching retrieved chunk for labeled narrative queries.
+- **Citation ID validity:** evidence references resolve to returned citation IDs.
+- **Citation source validity:** references match snapshot identities, text, issuer/year, document and source URL.
+- **Item grounding:** answer rows or claims supported by nonempty evidence with matching fact/ratio lineage or verified excerpt scope.
 
----
+A missing citation cannot be concealed by an empty ID-validity denominator: item grounding checks missing references separately. These automated checks are not a certification of extraction correctness, relevance of every quote, or financial interpretation.
 
-### 1.2 Query Routing Regression & Frozen Holdout (`routing-eval`, Ollama `qwen2.5:3b`)
+## Re-run locally
 
-| Suite | Dataset Role | n | Routing Success | Status Acc. | Metric Set Acc. | Unsafe Ready | Median Routing | Artifact |
-|---|---|---:|---:|---:|---:|---:|---:|---|
-| `generalization_v1.jsonl` | Regression check | 20 | **100.0%** (`20/20`) | **100.0%** | **100.0%** | **0** | **9.15 ms** | `reports/release_router_regression` |
-| **`release_holdout.jsonl`** | **Frozen unseen holdout** | 20 | **90.0%** (`18/20`) | **95.0%** | **90.0%** | **0** | **4.38 ms** | `reports/release_router_holdout` |
-| `dev.jsonl` | Historical dev suite | 30 | 100.0% (`30/30`) | 100.0% | 100.0% | 0 | 7.25 ms | `reports/route_dev_unified_qwen` |
-| `challenge.jsonl` | Historical challenge suite | 30 | 93.33% (`28/30`) | 93.33% | 93.33% | 0 | 8.33 ms | `reports/route_challenge_unified_qwen` |
+Requires the validated SEC snapshot and optional ML dependencies. Use new output directories rather than overwriting the archived reports.
 
-> **Holdout Hygiene**: `configs/robustness/release_holdout.jsonl` was authored once and frozen before testing; zero router edits were made after viewing its `90.0%` (`0` unsafe ready) score.
+```powershell
+$env:FINSIGHT_QUERY_ROUTER = "semantic"
+$env:FINSIGHT_DEVICE = "cpu"
+$env:FINSIGHT_TOP_K = "4"
 
----
+python -m finsight evaluate --snapshot sec_five_fy22_24 --cases docs/evaluation_artifacts/five_company/five_company_benchmark_v1.jsonl --out reports/reproduce_development --backend rules --reranker lexical --modes agentic --benchmark-role development
 
-### 1.3 Automated Test Suite (`pytest`)
+python -m finsight evaluate --snapshot sec_five_fy22_24 --cases docs/evaluation_artifacts/five_company/five_company_frozen_challenge_v1.jsonl --out reports/reproduce_challenge_regression --backend rules --reranker lexical --modes agentic --benchmark-role development
+```
 
-- **Total Executed**: `146` tests (`145 passed, 1 skipped` optional GPU/model test).
-- Covers core retrieval/XBRL/router invariants plus F1–F4 product tests:
-  - `tests/test_filing_scope.py` (strict `doc_id` filtering, cross-company/year rejection, `revenue_growth_pct` single-filing guard, duplicate manifest `409`, `extra="forbid"` `422`)
-  - `tests/test_app_store.py` (separate SQLite DB isolation, watchlist persistence across restarts, snapshot compatibility flagging)
-  - `tests/test_memos.py` (memo CRUD, server provenance check rejecting fake/cross-scope `request_id`, notes update, Markdown export)
-  - `tests/test_screening.py` (exact boundary `1.0` pass vs `0.99` flagged, missing prior year, invalid threshold `400`, no qualitative false `pass`, memo attachment)
-  - `tests/test_api_and_generalization.py` (`/analytics`, `/evaluations`, `/evidence/{id}`, generalization guards)
+The evaluator writes metrics, predictions, failure analysis and a run configuration containing case/snapshot/code fingerprints. Historical reports reflect the code at measurement time. A rerun of already-viewed questions is a regression even if performed from a fresh clone.
 
----
+The benchmark case files retain their exact recorded bytes via `.gitattributes` (development: CRLF, challenge: LF). The challenge source record and both challenge run configs share the same case SHA-256. Older development reports may have an LF hash from the same logical questions. Do not reformat labels or update archived hashes to conceal a mismatch. A rebuilt snapshot may have different artifact hashes; report that difference.
 
-## 2. Release Benchmark Failure Analysis (`reports/release_benchmark/failure_analysis.md`)
+## Earlier experiments and checks
 
-1. **`five-v1-08` (1 of 12 `numeric`)**: `"How much cash did Amazon generate through its day-to-day operating activities in FY2022?"` fell back safely to `clarification_needed` rather than guessing an unverified metric (`0` unsafe numeric errors).
-2. **`five-v1-17` (1 of 5 `narrative`)**: Retrieval achieved `100%` passage recall across all 5 narrative cases, while 1 strict gold-passage selection missed exact alignment.
-3. **`five-v1-24`, `five-v1-26` (2 of 3 `risk_delta`)**: Both retrieved the target filing sections (`100%` passage recall) and matched 1 of 2 gold passages; 1 call timed out at the `120s` Ollama CPU read limit and degraded cleanly via deterministic fallback quotes without crashing.
+[Archived v1](evaluation_artifacts/five_company/v1/metrics.json) and [v2](evaluation_artifacts/five_company/v2/metrics.json) used Ollama and older scoring. Their 80% and 90% task-success results are historical and not directly comparable to strict-v2. Earlier routing-only case sets are retained in `configs/robustness/`; routing success is not end-to-end answer accuracy.
+
+The tracked [synthetic fixture metrics](../reports/fixture_metrics.json) are from an earlier software fixture run, not the real SEC benchmark. Docker builds generate a fresh synthetic report.
+
+Before documentation cleanup, local verification recorded 381 Python tests passed (one optional test skipped), 13 frontend tests passed, successful production UI build, and local Docker smoke tests in both demo and SEC modes. Those are test results from the author's environment, not claims that GitHub Actions or public hosting have already been verified.

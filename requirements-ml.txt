@@ -1,2 +1,2 @@
-# Install PyTorch for your GPU/CPU first (see docs/RUN_GUIDE.md).
+# Install PyTorch for your GPU/CPU first (see docs/SETUP_AND_DEPLOYMENT.md).
 sentence-transformers>=3.4,<6

@@ -10,7 +10,6 @@ data/*
 !data/.gitkeep
 reports/*
 !reports/.gitkeep
-!reports/SMOKE_TEST.md
 
 external/
 !reports/fixture_metrics.json
