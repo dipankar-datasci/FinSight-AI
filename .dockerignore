@@ -15,3 +15,7 @@ rag/
 venv/
 *.zip
 .env.*
+
+# Never send local users, sessions, research memos or temporary test state.
+app_data/
+.pytest_cache/

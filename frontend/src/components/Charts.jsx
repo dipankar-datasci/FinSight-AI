@@ -66,7 +66,7 @@ export function MultiYearLineChart({ rows, tickers, years, metric, showArea = tr
       {hovered && (
         <div className="chart-tooltip-box">
           <strong>{formatValue(hovered.value, hovered.unit)}</strong>
-          <span>{hovered.ticker} · FY{hovered.fiscal_year} ({hovered.period_end || "SEC"})</span>
+          <span>{hovered.ticker} · FY{hovered.fiscal_year} ({hovered.period_end || "period unavailable"})</span>
         </div>
       )}
 

@@ -137,6 +137,8 @@ def screen_numeric(
     return {
         "screening_id": uuid.uuid4().hex[:16],
         "kind": "numeric",
+        "dataset_kind": manifest["kind"],
+        "snapshot_id": manifest["snapshot_id"],
         "rule_version": cfg["rule_version"],
         "tickers": clean_tickers,
         "fiscal_year": fiscal_year,
@@ -211,6 +213,8 @@ def screen_disclosure(
     return {
         "screening_id": uuid.uuid4().hex[:16],
         "kind": "disclosure",
+        "dataset_kind": manifest["kind"],
+        "snapshot_id": manifest["snapshot_id"],
         "rule_version": cfg["rule_version"],
         "tickers": clean_tickers,
         "fiscal_year": fiscal_year,

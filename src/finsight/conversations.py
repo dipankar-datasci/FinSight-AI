@@ -19,11 +19,12 @@ from .query_understanding import (
     SUB_ANNUAL,
     SUB_UNIT,
     metric_mentions,
+    fiscal_year_scope,
     unsupported_reason,
+    unresolved_subrequest,
+    unsupported_numeric_operation,
 )
 
-_YEAR_RE = re.compile(r"\b(?:fy\s*)?(20\d{2})\b", re.I)
-_YEAR_SHORT_RE = re.compile(r"\bfy\s*([23]\d)\b", re.I)
 _PRONOUN_RE = re.compile(r"\b(it|its|they|them|their|that company|that firm|same company)\b", re.I)
 _TOPIC_RE = re.compile(
     r"\b(risks?|risk factors?|cyber\w*|regulatory|regulation|privacy|antitrust|litigation|"
@@ -89,10 +90,7 @@ def extract_tickers_from_text(text: str, available_tickers: set[str]) -> tuple[l
 
 
 def extract_years_from_text(text: str) -> list[int]:
-    years = {int(y) for y in _YEAR_RE.findall(text)}
-    for short in _YEAR_SHORT_RE.findall(text):
-        years.add(2000 + int(short))
-    return sorted(years)
+    return fiscal_year_scope(text)[0]
 
 
 def extract_metrics_from_text(text: str) -> list[str]:
@@ -164,7 +162,7 @@ def resolve_follow_up(
     ctx_topic = str(ctx.get("topic") or "").strip()
 
     msg_tickers, outside_tickers = extract_tickers_from_text(msg, available_tickers)
-    msg_years = extract_years_from_text(msg)
+    msg_years, year_issue = fiscal_year_scope(msg)
     msg_metrics = extract_metrics_from_text(msg)
     msg_topic = extract_topic_from_text(msg)
     has_pronoun = bool(_PRONOUN_RE.search(msg))
@@ -181,6 +179,38 @@ def resolve_follow_up(
             metrics_hint=[],
             topic_hint="",
             reason=unsup,
+        )
+    if year_issue:
+        return ResolvedTurn(
+            action="clarify",
+            standalone_question=msg,
+            tickers=msg_tickers or ctx_tickers,
+            fiscal_years=msg_years or ctx_years,
+            metrics_hint=[],
+            topic_hint="",
+            reason=year_issue,
+        )
+    operation_tickers = msg_tickers or ctx_tickers or [
+        t for t in (explicit_tickers or []) if t in available_tickers
+    ]
+    operation_years = msg_years or ctx_years or [
+        y for y in (explicit_years or []) if y in available_years
+    ]
+    operation_question = msg
+    if not msg_metrics and not msg_topic and ctx_metrics:
+        operation_question += " " + " ".join(_METRIC_PHRASE[m] for m in ctx_metrics)
+    issue = unresolved_subrequest(msg) or unsupported_numeric_operation(
+        operation_question, len(operation_tickers) * len(operation_years)
+    )
+    if issue:
+        return ResolvedTurn(
+            action="clarify",
+            standalone_question=msg,
+            tickers=operation_tickers,
+            fiscal_years=operation_years,
+            metrics_hint=[],
+            topic_hint="",
+            reason=issue,
         )
     if SUB_ANNUAL.search(msg):
         return ResolvedTurn(
@@ -226,7 +256,7 @@ def resolve_follow_up(
             fiscal_years=[],
             metrics_hint=[],
             topic_hint="",
-            reason=f"Requested company ({', '.join(outside_tickers)}) is outside the active historical SEC snapshot ({', '.join(sorted(available_tickers))}).",
+            reason=f"Requested company ({', '.join(outside_tickers)}) is outside the active research snapshot ({', '.join(sorted(available_tickers))}).",
         )
 
     # 2. Enforce locked filing scope strictly
@@ -324,7 +354,7 @@ def resolve_follow_up(
             )
         return ResolvedTurn(
             action="query",
-            standalone_question=_compose_question(ctx_tickers, target_years, resolved_metrics, resolved_topic),
+            standalone_question=msg if msg_metrics or msg_topic else _compose_question(ctx_tickers, target_years, resolved_metrics, resolved_topic),
             tickers=ctx_tickers,
             fiscal_years=target_years,
             metrics_hint=resolved_metrics,
@@ -400,12 +430,12 @@ def resolve_follow_up(
                 fiscal_years=msg_years or ctx_years,
                 metrics_hint=msg_metrics,
                 topic_hint=msg_topic,
-                reason="Specify which company (e.g., AAPL, MSFT, GOOGL, AMZN, META) you are asking about.",
+                reason=f"Specify which company you are asking about. Available: {', '.join(sorted(available_tickers))}.",
             )
         target_years = msg_years or ctx_years or ([max(available_years)] if available_years else [])
         return ResolvedTurn(
             action="query",
-            standalone_question=_compose_question(target_tickers, target_years, msg_metrics, msg_topic),
+            standalone_question=msg,
             tickers=target_tickers,
             fiscal_years=target_years,
             metrics_hint=msg_metrics,
@@ -433,16 +463,27 @@ def build_turn_summary(res: dict) -> str:
     if status in {"clarification_needed", "unsupported", "insufficient_evidence"}:
         missing = res.get("missing") or []
         return missing[0] if missing else f"Status: {status}."
+    kind = res.get("dataset_kind")
     parts: list[str] = []
     ok_rows = [r for r in (res.get("table") or []) if r.get("status") == "ok"]
     if ok_rows:
-        parts.append(f"Verified {len(ok_rows)} financial figure(s) from SEC XBRL data.")
+        source = {
+            "sec": "SEC XBRL data",
+            "synthetic": "fictional demo data (not SEC-reported facts)",
+        }.get(kind, "a snapshot with unconfirmed provenance")
+        parts.append(f"Computed {len(ok_rows)} financial figure(s) from {source}.")
     claims = res.get("claims") or []
     if claims:
-        parts.append(f"Retrieved {len(claims)} source-linked Form 10-K excerpt(s).")
+        source = {
+            "sec": "Form 10-K",
+            "synthetic": "fictional report",
+        }.get(kind, "source")
+        parts.append(f"Retrieved {len(claims)} source-linked {source} excerpt(s).")
     risks = res.get("risk_comparison") or []
     if risks:
         parts.append("Completed year-over-year risk disclosure excerpt comparison.")
+    if kind == "synthetic":
+        parts.insert(0, "Synthetic demo data; not real company disclosures.")
     return " ".join(parts) or "Analysis complete."
 
 

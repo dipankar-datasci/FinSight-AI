@@ -1,3 +1,4 @@
+import { datasetLabel, datasetNotice, hasSecSource } from "../provenance";
 import React from "react";
 import { Download, Printer } from "lucide-react";
 import { memoMarkdownUrl } from "../api";
@@ -50,6 +51,9 @@ export default function MemoReportPreview({ memo }) {
         </div>
       )}
 
+      {memo.dataset_kind !== "sec" && (
+        <div className="alert alert-warning"><strong>{datasetLabel(memo.dataset_kind)}:</strong> {datasetNotice(memo.dataset_kind)}</div>
+      )}
       <header className="report-cover-header">
         <div>
           <span className="eyebrow">{TEMPLATE_NAMES[memo.template] || memo.template}</span>
@@ -83,7 +87,7 @@ export default function MemoReportPreview({ memo }) {
                   <th>Company</th>
                   <th>Fiscal Year</th>
                   <th>Period End</th>
-                  <th>Accession (`doc_id`)</th>
+                  <th>{memo.dataset_kind === "sec" ? "Accession" : "Document ID"}</th>
                 </tr>
               </thead>
               <tbody>
@@ -103,7 +107,7 @@ export default function MemoReportPreview({ memo }) {
       </section>
 
       <section className="report-section">
-        <h3>2. Verified Financial Statements &amp; Ratios</h3>
+        <h3>2. Financial Statements &amp; Ratios</h3>
         {primaryRows.length > 0 ? (
           <div className="table-wrap">
             <table className="data-table">
@@ -154,7 +158,7 @@ export default function MemoReportPreview({ memo }) {
 
       {(hasChartMetric("revenue") || hasChartMetric("operating_margin_pct")) && (
         <section className="report-section">
-          <h3>3. Verified Financial Charts</h3>
+          <h3>3. Financial Charts</h3>
           <div className="two-col">
             {hasChartMetric("revenue") && (
               <div className="panel">
@@ -257,16 +261,16 @@ export default function MemoReportPreview({ memo }) {
       </section>
 
       <section className="report-section">
-        <h3>{screeningItems.length > 0 ? "7" : "6"}. Limitations &amp; SEC References Appendix</h3>
+        <h3>{screeningItems.length > 0 ? "7" : "6"}. Limitations &amp; Source References Appendix</h3>
         <p className="muted-copy" style={{ marginBottom: "10px" }}>
-          Historical SEC filings only; research support, not investment advice or legal compliance certification. Fiscal years end on issuer-specific dates.
+          {datasetNotice(memo.dataset_kind)} Research support, not investment advice or legal compliance certification. Fiscal years end on issuer-specific dates.
         </p>
         {citations.length > 0 ? (
           <ul className="appendix-list">
             {citations.map((c) => (
               <li key={c.id} className="mono">
-                <code>{c.id}</code> · {c.ticker} FY{c.fiscal_year} ({c.kind}) — {c.locator || c.section || "XBRL"}{" "}
-                {c.source_url && c.source_url.startsWith("https://") && (
+                <code>{c.id}</code> · {c.ticker} FY{c.fiscal_year} ({c.kind}) — {c.locator || c.section || "Source record"}{" "}
+                {hasSecSource(memo.dataset_kind, c.source_url) && (
                   <a href={c.source_url} target="_blank" rel="noreferrer">{c.source_url}</a>
                 )}
               </li>

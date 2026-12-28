@@ -8,7 +8,8 @@ from pathlib import Path
 import sqlite3
 import uuid
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
+MEMO_SCHEMA_VERSION = 2
 
 DDL = """
 PRAGMA foreign_keys = ON;
@@ -24,7 +25,9 @@ CREATE TABLE IF NOT EXISTS users (
     display_name TEXT NOT NULL,
     password_hash TEXT NOT NULL,
     created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL
+    updated_at TEXT NOT NULL,
+    guest_expires_at TEXT,
+    guest_requests INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS sessions (
@@ -164,6 +167,9 @@ class AppStore:
             for tbl in ("watchlists", "query_cache", "screening_cache", "memos"):
                 if tbl in existing_tables:
                     self._ensure_column(con, tbl, "user_id", "TEXT NOT NULL DEFAULT ''")
+            if "users" in existing_tables:
+                self._ensure_column(con, "users", "guest_expires_at", "TEXT")
+                self._ensure_column(con, "users", "guest_requests", "INTEGER NOT NULL DEFAULT 0")
             if "conversations" in existing_tables:
                 self._ensure_column(con, "conversations", "last_context_json", "TEXT NOT NULL DEFAULT '{}'")
             con.executescript(DDL)
@@ -188,6 +194,7 @@ class AppStore:
             con.commit()
         return {
             "id": uid,
+            "is_guest": False,
             "email": norm_email,
             "display_name": clean_name,
             "created_at": now,
@@ -198,7 +205,7 @@ class AppStore:
         norm = email.strip().lower()
         with closing(self._connect()) as con:
             r = con.execute(
-                "SELECT id, email, display_name, password_hash, created_at, updated_at FROM users WHERE email = ?",
+                "SELECT id, email, display_name, password_hash, created_at, updated_at, guest_expires_at FROM users WHERE email = ?",
                 (norm,),
             ).fetchone()
         return dict(r) if r else None
@@ -206,10 +213,16 @@ class AppStore:
     def get_user_by_id(self, user_id: str) -> dict | None:
         with closing(self._connect()) as con:
             r = con.execute(
-                "SELECT id, email, display_name, created_at, updated_at FROM users WHERE id = ?",
+                "SELECT id, email, display_name, created_at, updated_at, guest_expires_at FROM users WHERE id = ?",
                 (user_id,),
             ).fetchone()
-        return dict(r) if r else None
+        if not r:
+            return None
+        user = dict(r)
+        user["is_guest"] = user.pop("guest_expires_at") is not None
+        if user["is_guest"]:
+            user["email"] = ""
+        return user
 
     def update_user_display_name(self, user_id: str, display_name: str) -> dict | None:
         now = _utc_now()
@@ -223,6 +236,60 @@ class AppStore:
             if cur.rowcount == 0:
                 return None
         return self.get_user_by_id(user_id)
+
+    def create_guest(self, token_hash: str, csrf_token: str, expires_at: str, max_guests: int) -> dict | None:
+        """Create a temporary owner and its session atomically, with a shared issuance cap.
+
+        Logged-out guest accounts count toward the cap until expiry, preventing
+        immediate quota resets through repeated logout/login.
+        """
+        uid = uuid.uuid4().hex
+        now = _utc_now()
+        with closing(self._connect()) as con:
+            con.execute("BEGIN IMMEDIATE")
+            count = con.execute(
+                "SELECT COUNT(*) FROM users WHERE guest_expires_at > ?", (now,)
+            ).fetchone()[0]
+            if count >= max_guests:
+                con.rollback()
+                return None
+            con.execute(
+                """INSERT INTO users
+                   (id, email, display_name, password_hash, created_at, updated_at, guest_expires_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                (uid, f"{uid}@guest.invalid", "Guest Analyst", "!guest", now, now, expires_at),
+            )
+            con.execute(
+                """INSERT INTO sessions
+                   (token_hash, user_id, csrf_token, created_at, last_seen_at, expires_at, idle_expires_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                (token_hash, uid, csrf_token, now, now, expires_at, expires_at),
+            )
+            con.commit()
+        return {"id": uid, "email": "", "display_name": "Guest Analyst",
+                "is_guest": True, "created_at": now, "guest_expires_at": expires_at}
+
+    def consume_guest_request(self, user_id: str, limit: int) -> bool:
+        """Atomically reserve one write/research action before executing it."""
+        now = _utc_now()
+        with closing(self._connect()) as con:
+            cur = con.execute(
+                """UPDATE users SET guest_requests = guest_requests + 1
+                   WHERE id = ? AND guest_expires_at > ? AND guest_requests < ?""",
+                (user_id, now, limit),
+            )
+            con.commit()
+            return cur.rowcount == 1
+
+    def purge_expired_guests(self, cutoff: str) -> None:
+        """Remove only expired guest-owned records, including legacy non-FK tables."""
+        with closing(self._connect()) as con:
+            con.execute("BEGIN IMMEDIATE")
+            owners = "SELECT id FROM users WHERE guest_expires_at <= ?"
+            for table in ("watchlists", "query_cache", "screening_cache", "memos"):
+                con.execute(f"DELETE FROM {table} WHERE user_id IN ({owners})", (cutoff,))
+            con.execute("DELETE FROM users WHERE guest_expires_at <= ?", (cutoff,))
+            con.commit()
 
     def create_session(
         self,
@@ -257,7 +324,7 @@ class AppStore:
                 """
                 SELECT s.token_hash, s.user_id, s.csrf_token, s.created_at, s.last_seen_at,
                        s.expires_at, s.idle_expires_at,
-                       u.email, u.display_name, u.created_at AS user_created_at
+                       u.email, u.display_name, u.created_at AS user_created_at, u.guest_expires_at
                 FROM sessions s
                 JOIN users u ON u.id = s.user_id
                 WHERE s.token_hash = ?
@@ -738,7 +805,7 @@ class AppStore:
                     json.dumps(clean_tags),
                     now,
                     now,
-                    SCHEMA_VERSION,
+                    MEMO_SCHEMA_VERSION,
                 ),
             )
             con.commit()

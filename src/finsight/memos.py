@@ -189,6 +189,13 @@ def render_memo_markdown(memo: dict) -> str:
     lines: list[str] = []
     lines.append(f"# {memo['title']}")
     lines.append("")
+    kind = memo.get("dataset_kind")
+    if kind == "synthetic":
+        lines.append("> **Synthetic demo data:** All issuers, financial figures and source reports are fictional test fixtures, not actual SEC filings.")
+        lines.append("")
+    elif kind != "sec":
+        lines.append("> **Provenance unconfirmed:** Do not interpret this report as SEC-verified financial data.")
+        lines.append("")
     lines.append(f"- **Template:** {TEMPLATE_LABELS.get(memo['template'], memo['template'])}")
     lines.append(f"- **Snapshot:** `{memo['snapshot_id']}` ({memo['dataset_kind']})")
     lines.append(f"- **Snapshot Fingerprint:** `{memo['snapshot_fingerprint']}`")
@@ -203,7 +210,7 @@ def render_memo_markdown(memo: dict) -> str:
     lines.append(f"- **Fiscal Years:** {', '.join(f'FY{y}' for y in years)}")
     if period_ends:
         lines.append("")
-        lines.append("| Company | Fiscal Year | Period End | Accession (`doc_id`) |")
+        lines.append("| Company | Fiscal Year | Period End | " + ("Accession" if kind == "sec" else "Document ID") + " (`doc_id`) |")
         lines.append("|---|---|---|---|")
         for p in period_ends:
             lines.append(f"| {p['ticker']} | FY{p['fiscal_year']} | {p.get('period_end') or '—'} | `{p.get('doc_id')}` |")
@@ -213,7 +220,7 @@ def render_memo_markdown(memo: dict) -> str:
     query_items = [it for it in items if it["item_type"] == "query_result"]
     screening_items = [it for it in items if it["item_type"] == "screening_result"]
 
-    lines.append("## 2. Verified Financial Metrics & Ratio Lineage")
+    lines.append("## 2. Financial Metrics & Ratio Lineage")
     rows_seen = False
     for it in analytics_items + query_items:
         rows = it["payload"].get("rows") or it["payload"].get("table") or []
@@ -277,6 +284,8 @@ def render_memo_markdown(memo: dict) -> str:
     lines.append("## 6. Limitations & Scope Disclaimer")
     lines.append(
         "- Historical SEC filings only; research and analytical support, not investment advice, legal compliance certification, or live pricing."
+        if kind == "sec"
+        else "- Demonstration/research support only; not investment advice, legal compliance certification, or live pricing."
     )
     lines.append("- Fiscal years may end on issuer-specific calendar dates; filing disclosures reflect reported risks rather than realized outcomes.")
     lines.append("")

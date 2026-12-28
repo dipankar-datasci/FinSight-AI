@@ -97,3 +97,29 @@ def test_snapshot_persists_lineage_and_sql_returns_calculation(tmp_path):
     assert all(i in evidence for row in rows for i in row["evidence_ids"])
     assert {i["tag"] for i in calcs[0]["inputs"]}=={"Assets","StockholdersEquity"}
     assert "not a separately reported total" in evidence[rows[0]["evidence_ids"][0]]["text"]
+
+
+def test_strict_scorer_keeps_reviewed_derived_lineage(tmp_path):
+    from finsight.evaluation import case, gold_row, score_case, source_fact_lookup
+
+    raw,doc,review,_=fixture()
+    html=tmp_path/"filing.html"
+    html.write_text("<html>synthetic</html>")
+    source=tmp_path/"facts_source.json"
+    dump(source,raw)
+    doc.update(raw_path=html.name,sha256=sha(html.read_bytes()),facts_path=source.name)
+    review.update(filing_sha256=doc["sha256"],facts_sha256=sha(source.read_bytes()))
+    manifest={"documents":[doc],"fact_sources":[{"path":source.name,"sha256":review["facts_sha256"]}]}
+    dump(tmp_path/"manifest.json",manifest)
+    rp=tmp_path/"reviews.json"
+    dump(rp,{doc["doc_id"]:review})
+    normalize_snapshot(tmp_path,balance_sheet_review_path=rp)
+    rows,calcs,evidence,_=compare(FactStore(tmp_path,manifest),["MOCK"],[2024],["total_liabilities"])
+    c=case("derived-check","Total liabilities for MOCK FY2024",["MOCK"],[2024],
+           gold=[gold_row("MOCK",2024,"total_liabilities",600,"USD")])
+    r={"status":"answered","table":rows,"calculations":calcs,"citations":list(evidence.values()),
+       "claims":[],"retrieved":[],"duration_ms":1}
+    score=score_case(c,r,{},source_fact_lookup(tmp_path))
+    assert score["success"],score
+    r["table"][0]["evidence_ids"].pop()
+    assert not score_case(c,r,{},source_fact_lookup(tmp_path))["success"]

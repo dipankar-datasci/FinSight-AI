@@ -1,3 +1,4 @@
+import { datasetNotice, datasetLabel } from "../provenance";
 import React, { useEffect, useMemo, useState } from "react";
 import { BookOpen, Eye, FileEdit, Plus, Save, Trash2 } from "lucide-react";
 import { createMemo, deleteMemo, deleteMemoItem, getMemo, listMemos, updateMemo } from "../api";
@@ -258,6 +259,7 @@ export default function ResearchMemosTab({ universe, memoDraft, onClearMemoDraft
                 </div>
                 <div className="history-q">{m.title}</div>
                 {m.is_historical_snapshot && <span className="pill pill-warn">Historical</span>}
+                {m.dataset_kind !== "sec" && <span className="pill pill-warn">{datasetLabel(m.dataset_kind)}</span>}
               </button>
             ))
           )}
@@ -389,7 +391,7 @@ export default function ResearchMemosTab({ universe, memoDraft, onClearMemoDraft
             <BookOpen size={28} style={{ color: "var(--accent)" }} />
             <h3>Research Memos &amp; Exportable Reports</h3>
             <p style={{ maxWidth: "480px" }}>
-              Combine verified XBRL financial tables, multi-year charts, Copilot citations, and screening results into clean
+              Combine snapshot financial tables, multi-year charts, Copilot citations, and screening results into clean
               research memos ready for Markdown or PDF export.
             </p>
             <button type="button" className="btn btn-primary" onClick={startBlankMemo}>
@@ -401,6 +403,7 @@ export default function ResearchMemosTab({ universe, memoDraft, onClearMemoDraft
 
         {!showCreateForm && activeMemo && (
           <>
+            {activeMemo.dataset_kind !== "sec" && <div className="alert alert-warning no-print">{datasetNotice(activeMemo.dataset_kind)}</div>}
             <section className="panel controls-bar no-print" style={{ alignItems: "center", padding: "12px 16px" }}>
               <div className="range-pill-bar">
                 <button
@@ -499,7 +502,7 @@ export default function ResearchMemosTab({ universe, memoDraft, onClearMemoDraft
                           </div>
                           <div className="muted-copy">
                             {it.item_type === "analytics_snapshot" &&
-                              `${it.payload?.rows?.length || 0} XBRL metric cells (${(it.payload?.metrics || []).map(formatMetricLabel).slice(0, 4).join(", ")}...)`}
+                              `${it.payload?.rows?.length || 0} financial metric cells (${(it.payload?.metrics || []).map(formatMetricLabel).slice(0, 4).join(", ")}...)`}
                             {it.item_type === "query_result" && (it.payload?.question || "Attached copilot finding")}
                             {it.item_type === "screening_result" &&
                               `${it.payload?.results?.length || 0} risk screening checks (FY${it.payload?.fiscal_year})`}

@@ -5,7 +5,7 @@ from finsight.agent import Engine
 from finsight.schemas import Query
 from finsight.query_understanding import CATALOG, MetricProposal, SemanticMapper
 from finsight.routing_eval import route_one, score
-from finsight.evaluation import fixture_cases, score_case
+from finsight.evaluation import fixture_cases, score_case, source_fact_lookup
 
 @pytest.fixture
 def upgraded(snapshot):
@@ -114,10 +114,11 @@ def test_model_agreement(upgraded,model_metric,span,bge_metric,tie,expected):
 def test_legacy_and_new_fixture(upgraded):
     # Same fixtures, software-contract regression only. Not a new real-data score.
     chunks={x["chunk_id"]:x for x in upgraded.retriever.chunks}
+    facts=source_fact_lookup(upgraded.path)
     results=[]
     for c in fixture_cases("test"):
         r=upgraded.query(Query(question=c["question"],tickers=c["tickers"],fiscal_years=c["fiscal_years"]))
-        results.append(score_case(c,r,chunks)["success"])
+        results.append(score_case(c,r,chunks,facts)["success"])
     assert all(results),results
 
 def test_routing_scoring_distinguishes_safe_refusal():

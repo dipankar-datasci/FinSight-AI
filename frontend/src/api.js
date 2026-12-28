@@ -65,6 +65,14 @@ export function registerAccount(payload) {
   });
 }
 
+export function startGuestSession() {
+  return requestJson("/api/v1/auth/guest", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: "{}",
+  });
+}
+
 export function loginAccount(payload) {
   return requestJson("/api/v1/auth/login", {
     method: "POST",

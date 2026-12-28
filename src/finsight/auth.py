@@ -19,6 +19,11 @@ CSRF_HEADER_NAME = "X-CSRF-Token"
 
 ABSOLUTE_TTL = timedelta(days=7)
 IDLE_TTL = timedelta(hours=24)
+GUEST_TTL = timedelta(hours=2)
+GUEST_WRITE_LIMIT = 60
+GUEST_ISSUANCE_LIMIT = 20
+# Leave a grace period for requests accepted immediately before expiration.
+GUEST_PURGE_GRACE = timedelta(hours=1)
 
 _EMAIL_RE = re.compile(r"^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$")
 _PH = PasswordHasher()
@@ -61,17 +66,36 @@ def registration_enabled() -> bool:
     return raw not in {"0", "false", "no", "off"}
 
 
+def guest_enabled() -> bool:
+    return os.getenv("FINSIGHT_ALLOW_GUEST", "0").strip().lower() in {"1", "true", "yes", "on"}
+
+
+def cleanup_guests(app_store) -> None:
+    app_store.purge_expired_guests((_utc_now() - GUEST_PURGE_GRACE).isoformat())
+
+
+def issue_guest_session(app_store) -> tuple[dict, str, str]:
+    cleanup_guests(app_store)
+    token = secrets.token_urlsafe(32)
+    csrf_token = secrets.token_urlsafe(32)
+    expires_at = (_utc_now() + GUEST_TTL).isoformat()
+    user = app_store.create_guest(_hash_token(token), csrf_token, expires_at, GUEST_ISSUANCE_LIMIT)
+    if user is None:
+        raise HTTPException(429, "Guest capacity is currently full. Please try again later.")
+    return user, token, csrf_token
+
+
 def cookie_secure_flag(request: Request) -> bool:
     env_flag = os.getenv("FINSIGHT_COOKIE_SECURE", "").strip().lower()
     if env_flag in {"1", "true", "yes"}:
         return True
     if env_flag in {"0", "false", "no"}:
         return False
-    proto = request.headers.get("x-forwarded-proto", "").split(",")[0].strip().lower()
-    return request.url.scheme == "https" or proto == "https"
+    # ASGI scheme is resolved by the server; do not trust raw forwarded headers.
+    return request.url.scheme == "https"
 
 
-def set_session_cookie(response: Response, request: Request, token: str) -> None:
+def set_session_cookie(response: Response, request: Request, token: str, *, guest: bool = False) -> None:
     response.set_cookie(
         key=SESSION_COOKIE_NAME,
         value=token,
@@ -79,7 +103,7 @@ def set_session_cookie(response: Response, request: Request, token: str) -> None
         samesite="lax",
         path="/",
         secure=cookie_secure_flag(request),
-        max_age=int(ABSOLUTE_TTL.total_seconds()),
+        max_age=int((GUEST_TTL if guest else ABSOLUTE_TTL).total_seconds()),
     )
 
 
@@ -96,9 +120,10 @@ def clear_session_cookie(response: Response, request: Request) -> None:
 class AuthThrottle:
     """Bounded sliding-window failure limiter keyed by client host + email."""
 
-    def __init__(self, max_failures: int = 10, window_seconds: int = 900):
+    def __init__(self, max_failures: int = 10, window_seconds: int = 900, max_keys: int = 1024):
         self.max_failures = max_failures
         self.window_seconds = window_seconds
+        self.max_keys = max_keys
         self._failures: dict[str, deque[float]] = {}
         self._lock = Lock()
 
@@ -107,11 +132,20 @@ class AuthThrottle:
         while dq and dq[0] < cutoff:
             dq.popleft()
 
+    def _prune_keys(self, now: float) -> None:
+        cutoff = now - self.window_seconds
+        for key, dq in list(self._failures.items()):
+            if not dq or dq[-1] <= cutoff:
+                del self._failures[key]
+
     def check(self, key: str) -> None:
         now = time.monotonic()
         with self._lock:
+            self._prune_keys(now)
             dq = self._failures.get(key)
             if not dq:
+                if len(self._failures) >= self.max_keys:
+                    raise HTTPException(429, "Authentication is busy. Please try again later.")
                 return
             self._prune(dq, now)
             if len(dq) >= self.max_failures:
@@ -120,7 +154,10 @@ class AuthThrottle:
     def record_failure(self, key: str) -> None:
         now = time.monotonic()
         with self._lock:
-            dq = self._failures.setdefault(key, deque())
+            self._prune_keys(now)
+            if key not in self._failures and len(self._failures) >= self.max_keys:
+                raise HTTPException(429, "Authentication is busy. Please try again later.")
+            dq = self._failures.setdefault(key, deque(maxlen=self.max_failures))
             self._prune(dq, now)
             dq.append(now)
 
@@ -172,13 +209,26 @@ def resolve_session(app_store, request: Request) -> dict | None:
     if now >= abs_exp or now >= idle_exp:
         app_store.delete_session(sess["token_hash"])
         return None
-    app_store.touch_session(sess["token_hash"], (now + IDLE_TTL).isoformat())
+    is_guest = sess["guest_expires_at"] is not None
+    if is_guest:
+        if not guest_enabled():
+            return None
+        try:
+            if now >= datetime.fromisoformat(sess["guest_expires_at"]):
+                app_store.delete_session(sess["token_hash"])
+                return None
+        except (ValueError, TypeError):
+            return None
+    else:
+        app_store.touch_session(sess["token_hash"], min(abs_exp, now + IDLE_TTL).isoformat())
     return {
         "token_hash": sess["token_hash"],
         "csrf_token": sess["csrf_token"],
         "user": {
             "id": sess["user_id"],
-            "email": sess["email"],
+            "email": "" if is_guest else sess["email"],
+            "is_guest": is_guest,
+            "guest_expires_at": sess["guest_expires_at"],
             "display_name": sess["display_name"],
             "created_at": sess["user_created_at"],
         },

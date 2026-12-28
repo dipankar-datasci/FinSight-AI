@@ -1,31 +1,10 @@
+import { datasetLabel, datasetNotice } from "../provenance";
 import React, { useEffect, useState } from "react";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { getEvaluations } from "../api";
 import { formatLatency, formatPct } from "../format";
 
-const REPORT_LABELS = {
-  release_benchmark: "Release 5-Company SEC Benchmark (Current)",
-  sec_five_benchmark_qwen_v2: "5-Company SEC Benchmark (v2)",
-  sec_five_benchmark_qwen_v1: "5-Company SEC Benchmark (v1)",
-  archived_five_company_v2: "Archived 5-Company Benchmark (v2)",
-  archived_five_company_v1: "Archived 5-Company Benchmark (v1)",
-  sec_test_semantic_v2_qwen: "3-Company Held-Out Evaluation (Hybrid)",
-  sec_test_qwen3b_lexical_v2: "3-Company Held-Out Evaluation (Baseline)",
-  sec_test_rules_lexical_v2: "3-Company Held-Out Evaluation (Deterministic)",
-  sec_dev_rules_agentic_lexical: "3-Company Development Suite (Deterministic)",
-  fixture_metrics: "Synthetic Fixture Smoke Benchmark",
-  release_router_regression: "Release Query Generalization Regression",
-  release_router_holdout: "Frozen Unseen Holdout Routing Suite",
-  route_generalization_unified_qwen_v2: "Unseen Query Generalization (v2)",
-  route_generalization_semantic_qwen: "Unseen Query Generalization (Pre-Audit)",
-  route_generalization_qwen_v2: "Unseen Query Generalization (LLM-Only)",
-  route_dev_unified_qwen: "Development Routing Suite (Unified)",
-  route_challenge_unified_qwen: "Challenge Routing Suite (Unified)",
-};
-
-function labelForReport(id) {
-  return REPORT_LABELS[id] || id.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
-}
+import { challengeComparison, labelForReport } from "../evaluationReports";
 
 function AccuracyMeter({ label, value }) {
   const pct = value !== null && value !== undefined ? Math.max(0, Math.min(100, Number(value) * 100)) : 0;
@@ -73,7 +52,7 @@ export default function EvaluationTab() {
     return (
       <section className="panel loading-panel">
         <div className="spinner" aria-hidden="true" />
-        <span>Loading verified benchmark reports...</span>
+        <span>Loading benchmark reports...</span>
       </section>
     );
   }
@@ -88,19 +67,27 @@ export default function EvaluationTab() {
   const history = payload?.history || [];
   const routing = payload?.routing_benchmarks || [];
   const cfg = payload?.config || {};
+  const strictScoring = cfg.scoring_version === "strict-v2";
+  const challenge = challengeComparison(history, payload?.active_snapshot, payload?.active_kind);
+  const benchmarkRole = {
+    development: "Development regression",
+    frozen_challenge: "Frozen challenge (declared)",
+    synthetic_fixture: "Synthetic fixture",
+    draft: "Draft labels",
+  }[cfg.benchmark_role] || "Historical / unclassified";
 
   return (
     <div className="stack-lg">
       <section className="panel panel-compact controls-bar" style={{ alignItems: "center" }}>
         <div>
-          <h3>Verified Quality &amp; Governance Reports</h3>
+          <h3>Evaluation Reports</h3>
           <span className="muted-copy">
-            Measured end-to-end accuracy, XBRL grounding, and safety guardrails across SEC benchmarks.
+            Measured results on the selected benchmark; not a guarantee on unseen questions.
           </span>
         </div>
         {history.length > 0 && (
-          <div className="controls-group" style={{ minWidth: "300px" }}>
-            <label htmlFor="report-select" className="field-label">Audit Report</label>
+          <div className="controls-group evaluation-report-picker">
+            <label htmlFor="report-select" className="field-label">Selected report</label>
             <select
               id="report-select"
               className="select-input"
@@ -109,13 +96,39 @@ export default function EvaluationTab() {
             >
               {history.map((h) => (
                 <option key={h.id} value={h.id}>
-                  {labelForReport(h.id)} · [{h.dataset_kind === "sec" ? "SEC" : "Synthetic"}] · {h.snapshot}
+                  {labelForReport(h.id)} · [{datasetLabel(h.dataset_kind)}] · {h.snapshot}{h.is_archived ? " · archived" : ""}
                 </option>
               ))}
             </select>
           </div>
         )}
       </section>
+
+      {challenge && (
+        <section className="panel panel-compact">
+          <div className="panel-head">
+            <h3>Frozen Challenge and Regression</h3>
+          </div>
+          <div className="evaluation-comparison-grid">
+            {[
+              ["Initial frozen challenge", challenge.initial],
+              ["After refinement (regression)", challenge.regression],
+            ].map(([label, report]) => (
+              <button key={report.id} type="button"
+                className="evaluation-result-option"
+                aria-pressed={payload?.report_id === report.id}
+                onClick={() => setSelectedReportId(report.id)}>
+                <span className="kpi-label">{label}</span>
+                <strong className="kpi-value">{formatPct(report.task_success)}</strong>
+                <span className="kpi-sub">{Math.round(report.task_success * report.n)} / {report.n} tasks passed</span>
+              </button>
+            ))}
+          </div>
+          <p className="muted-copy evaluation-comparison-note">
+            Same {challenge.initial.n} questions and scoring method. The first run was frozen before testing; the later regression followed fixes and is not an unseen evaluation.
+          </p>
+        </section>
+      )}
 
       {!payload?.available && (
         <section className="alert alert-warning">{payload?.message || "No verification report available."}</section>
@@ -128,18 +141,29 @@ export default function EvaluationTab() {
         </section>
       )}
 
+      {payload?.available && cfg.dataset_kind !== "sec" && (
+        <section className="alert alert-warning"><strong>{datasetLabel(cfg.dataset_kind)}:</strong> {datasetNotice(cfg.dataset_kind)} Benchmark scores measure this dataset only.</section>
+      )}
+      {payload?.available && !strictScoring && (
+        <section className="alert alert-warning">
+          Historical scoring: this report predates strict scope and source checks. Its task-success rate is not directly comparable with strict-v2 results.
+        </section>
+      )}
+      {payload?.available && cfg.benchmark_role === "draft" && (
+        <section className="alert alert-warning">Draft labels have not been fully reviewed; do not treat this as validated performance.</section>
+      )}
       {payload?.available && agentic && (
         <>
           <section className="kpi-grid">
             <div className="kpi-card">
               <span className="kpi-label">Benchmark Coverage</span>
               <strong className="kpi-value">{agentic.n} Cases</strong>
-              <span className="kpi-sub">Snapshot: {cfg.snapshot || "—"} ({cfg.dataset_kind || "—"})</span>
+              <span className="kpi-sub">{benchmarkRole} · {cfg.snapshot || "—"}</span>
             </div>
             <div className="kpi-card">
-              <span className="kpi-label">Financial Arithmetic</span>
+              <span className="kpi-label">Expected Numeric Cells</span>
               <strong className="kpi-value">{formatPct(agentic.numeric_accuracy)}</strong>
-              <span className="kpi-sub">{agentic.numeric_fields} audited XBRL &amp; ratio cells</span>
+              <span className="kpi-sub">{agentic.numeric_fields} evaluated financial &amp; ratio cells</span>
             </div>
             <div className="kpi-card">
               <span className="kpi-label">Retrieval MRR</span>
@@ -151,7 +175,7 @@ export default function EvaluationTab() {
               <strong className="kpi-value">
                 {formatLatency(agentic.median_latency_ms)} / {formatLatency(agentic.p95_latency_ms)}
               </strong>
-              <span className="kpi-sub">Commit {cfg.code_sha256 ? cfg.code_sha256.slice(0, 8) : "—"}</span>
+              <span className="kpi-sub">Code hash {cfg.code_sha256 ? cfg.code_sha256.slice(0, 8) : "—"}</span>
             </div>
           </section>
 
@@ -162,11 +186,17 @@ export default function EvaluationTab() {
             </div>
             <div className="meter-grid">
               <AccuracyMeter label="Overall Task Success" value={agentic.task_success} />
-              <AccuracyMeter label="Scope & Abstention Accuracy" value={agentic.status_accuracy} />
-              <AccuracyMeter label="Financial Arithmetic Accuracy" value={agentic.numeric_accuracy} />
-              <AccuracyMeter label="Citation Lineage Validity" value={agentic.citation_id_validity} />
-              <AccuracyMeter label="Relevant Passage Recall" value={agentic.retrieval_passage_recall} />
-              <AccuracyMeter label="Gold Evidence Coverage" value={agentic.gold_passage_coverage} />
+              <AccuracyMeter label="Status / Abstention Accuracy" value={agentic.status_accuracy} />
+              <AccuracyMeter label="Expected Numeric Cell Accuracy" value={agentic.numeric_accuracy} />
+              <AccuracyMeter label="Citation ID Reference Validity" value={agentic.citation_id_validity} />
+              {strictScoring && <>
+                <AccuracyMeter label="Numeric Output Precision" value={agentic.numeric_precision} />
+                <AccuracyMeter label="Numeric Scope Accuracy" value={agentic.numeric_scope_accuracy} />
+                <AccuracyMeter label="Snapshot Citation Validity" value={agentic.citation_source_validity} />
+                <AccuracyMeter label="Answer Item Grounding" value={agentic.item_grounding_rate} />
+              </>}
+              <AccuracyMeter label="Expected Passage Retrieval Recall" value={agentic.retrieval_passage_recall} />
+              <AccuracyMeter label="Expected Passage Coverage" value={agentic.gold_passage_coverage} />
             </div>
           </section>
 
@@ -183,7 +213,7 @@ export default function EvaluationTab() {
                       <th>Query Category</th>
                       <th className="num">Cases</th>
                       <th className="num">Task Success</th>
-                      <th className="num">Scope Acc.</th>
+                      <th className="num">Status Acc.</th>
                       <th className="num">Numeric Acc.</th>
                       <th className="num">Passage Recall</th>
                       <th className="num">MRR</th>
@@ -239,7 +269,7 @@ export default function EvaluationTab() {
             <div>
               <h3>Scope &amp; Safety Guardrails</h3>
               <span className="muted-copy">
-                Unseen query routing accuracy and unsafe execution count on out-of-scope prompts.
+                Routing-only results. Unsafe-ready counts are incorrect routing decisions, not executed queries.
               </span>
             </div>
             <button type="button" className="text-btn" onClick={() => setShowRoutingHistory((v) => !v)}>
@@ -256,7 +286,7 @@ export default function EvaluationTab() {
                   <th className="num">Cases</th>
                   <th className="num">Routing Accuracy</th>
                   <th className="num">Metric Match</th>
-                  <th className="num">Unsafe Executions</th>
+                  <th className="num">Unsafe Ready</th>
                   <th className="num">Median Latency</th>
                 </tr>
               </thead>

@@ -1,9 +1,9 @@
 import React, { useState } from "react";
 import { Eye, EyeOff, Moon, Sun } from "lucide-react";
-import { loginAccount, registerAccount } from "../api";
+import { loginAccount, registerAccount, startGuestSession } from "../api";
 import { BrandShieldIcon } from "../App";
 
-export default function LoginPage({ registrationEnabled, theme, onToggleTheme, onAuthenticated }) {
+export default function LoginPage({ registrationEnabled, guestEnabled, theme, onToggleTheme, onAuthenticated }) {
   const [mode, setMode] = useState("login"); // "login" | "register"
   const [email, setEmail] = useState("");
   const [displayName, setDisplayName] = useState("");
@@ -30,6 +30,18 @@ export default function LoginPage({ registrationEnabled, theme, onToggleTheme, o
     }
   };
 
+  const handleGuest = async () => {
+    setError("");
+    setLoading(true);
+    try {
+      onAuthenticated(await startGuestSession());
+    } catch (err) {
+      setError(err.message || "Unable to start a guest session.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
   return (
     <div className="auth-split">
       <section className="auth-left">
@@ -38,7 +50,7 @@ export default function LoginPage({ registrationEnabled, theme, onToggleTheme, o
         </div>
         <h1 className="auth-brand-title">FinSight AI</h1>
         <p className="auth-brand-desc">
-          Evidence-grounded AI financial analytics and SEC Form 10-K research platform.
+          Evidence-grounded financial analytics and company report research.
         </p>
       </section>
 
@@ -149,8 +161,16 @@ export default function LoginPage({ registrationEnabled, theme, onToggleTheme, o
             </div>
           </form>
 
+          {guestEnabled && (
+            <div className="stack-md" style={{ marginTop: "20px" }}>
+              <button type="button" className="btn btn-primary" disabled={loading} onClick={handleGuest}>
+                Explore as Guest
+              </button>
+              <p className="muted-copy">No account required. Temporary, isolated workspace. Do not enter personal or confidential information.</p>
+            </div>
+          )}
           <p className="auth-sub-note">
-            Historical SEC Form 10-K filings · Per-user isolated workspace
+            Historical SEC or fictional demo data · Per-user isolated workspace
           </p>
         </div>
       </section>

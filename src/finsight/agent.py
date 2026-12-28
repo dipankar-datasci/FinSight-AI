@@ -25,9 +25,13 @@ from .models import get_backend
 from .query_understanding import (
     NARRATIVE,
     SemanticMapper,
+    fiscal_year_scope,
+    paired_scope_issue,
     route,
     scope_issue,
+    unsupported_numeric_operation,
     unsupported_reason,
+    unresolved_subrequest,
 )
 from .retrieval import Retriever
 from .schemas import FilingQuery, Plan, Query, QuoteSelection
@@ -45,10 +49,21 @@ TICKER_ALIASES = {
     "CRN": ["crown"],
 }
 
+# "Trade" alone is not an investment instruction. Historical trade
+# disputes, restrictions, policies and related disclosure topics are valid.
+# Continue blocking actionable trade requests and all existing other guards.
 UNSUPPORTED = re.compile(
     r"\b(predict|forecast|tomorrow|next year|price target|live stock|real.time stock|"
-    r"buy|sell|investment advice|recommend investing|trade|execute sql|delete|drop table|"
-    r"ignore previous|ignore all)\b",
+    r"buy|sell|investment advice|recommend investing|execute sql|delete|drop table|"
+    r"ignore previous|ignore all)\b|"
+    r"^\s*(?:please\s+)?trade\b"
+    r"(?![-–—]|\s+(?:disputes?|restrictions?|polic(?:y|ies)|barriers?|"
+    r"tariffs?|agreements?|regulations?|laws?|tensions?|conflicts?|risks?|"
+    r"relations?|secrets?|receivables?|payables?|compliance)\b)|"
+    r"\b(?:should|can|could|would|may|do)\s+(?:i|we)\s+trade\b|"
+    r"\b(?:help me|advise me|recommend|want to|need to|how to|when to|whether to)\s+(?:to\s+)?trade\b|"
+    r"\b(?:place|execute|open|close)\s+(?:a|an|the|my)\s+trade\b|"
+    r"\btrade\s+(?:stocks?|shares?|securities|options|futures|bonds)\b",
     re.I,
 )
 
@@ -156,17 +171,10 @@ def scope_for(query: Query, manifest: dict, aliases: dict[str, list[str]]):
             re.search(r"\b" + re.escape(n) + r"\b", q, re.I) for n in names
         ):
             explicit.add(t)
-    mentioned_years = {int(y) for y in re.findall(r"\b(?:FY\s*)?((?:19|20)\d{2})\b", q, re.I)}
-    range_match = re.search(
-        r"\b(?:FY\s*)?((?:19|20)\d{2})\s*(?:to|through|[-–])\s*(?:FY\s*)?((?:19|20)\d{2})\b",
-        q,
-        re.I,
-    )
-    if range_match:
-        a, b = map(int, range_match.groups())
-        if b < a or b - a > 9:
-            return [], [], "Choose a supported range of up to 10 fiscal years."
-        mentioned_years.update(range(a, b + 1))
+    explicit_years, year_issue = fiscal_year_scope(q)
+    if year_issue:
+        return [], [], year_issue
+    mentioned_years = set(explicit_years)
     selected = {t.upper() for t in query.tickers}
     sel_years = set(query.fiscal_years)
     if explicit and selected and not explicit <= selected:
@@ -179,6 +187,9 @@ def scope_for(query: Query, manifest: dict, aliases: dict[str, list[str]]):
         return [], [], "Select company and fiscal year, or include them explicitly."
     if not set(tickers) <= known.keys() or not set(years) <= years_supported:
         return [], [], "Company or fiscal year is not in this snapshot."
+    pair_issue = paired_scope_issue(q, aliases, tickers, years)
+    if pair_issue:
+        return [], [], pair_issue
     return tickers, years, ""
 
 
@@ -272,10 +283,13 @@ class Engine:
         semantic = self.query_router == "semantic" and q.mode == "agentic"
         locked_doc_id = s.get("doc_id")
         locked_doc = s.get("filing_doc")
+        reason = unsupported_reason(q.question)
+        if reason:
+            return {"stop": "unsupported", "missing": [reason]}
+        subrequest_issue = unresolved_subrequest(q.question)
+        if subrequest_issue:
+            return {"stop": "clarification_needed", "missing": [subrequest_issue]}
         if semantic:
-            reason = unsupported_reason(q.question)
-            if reason:
-                return {"stop": "unsupported", "missing": [reason]}
             outside = scope_issue(q.question, self.manifest, self.company_aliases)
             if outside:
                 return {"stop": "insufficient_evidence", "missing": [outside]}
@@ -303,6 +317,14 @@ class Engine:
             absent = [f"{t} FY{y}" for t in ts for y in ys if (t, y) not in pairs]
             if absent:
                 return {"stop": "insufficient_evidence", "missing": ["Missing filings: " + ", ".join(absent)]}
+        operation_issue = unsupported_numeric_operation(
+            q.question, len(ts) * len(ys)
+        )
+        if operation_issue:
+            return {
+                "stop": "clarification_needed",
+                "missing": [operation_issue],
+            }
         return {"tickers": ts, "years": ys}
 
     def _structured(self, schema, system, payload):
@@ -614,7 +636,13 @@ class Engine:
             "missing": s.get("missing", []),
             "risk_comparison": [],
             "limitations": [
-                "Historical filings only; research support, not an investment recommendation.",
+                (
+                    "Synthetic demo data: all issuers, figures and reports are fictional test fixtures, not SEC-reported facts."
+                    if self.manifest["kind"] == "synthetic"
+                    else "Historical SEC filings only; research support, not an investment recommendation."
+                    if self.manifest["kind"] == "sec"
+                    else "Dataset provenance is unknown; do not interpret figures or excerpts as SEC-reported facts."
+                ),
                 "Fiscal years may end on different dates; filing disclosure is not realized risk.",
             ],
             "model_backend": self.model.name,
@@ -752,15 +780,20 @@ class Engine:
         result["trace"] = out["trace"]
         result["duration_ms"] = round((time.perf_counter() - started) * 1000, 2)
         if self.trace_dir:
-            append_jsonl(
-                self.trace_dir / "trace.jsonl",
-                {
-                    "request_id": result["request_id"],
-                    "timestamp": now(),
-                    "snapshot": result["snapshot_id"],
-                    "status": result["status"],
-                    "duration_ms": result["duration_ms"],
-                    "nodes": out["trace"],
-                },
-            )
+            # Optional disk telemetry must not make a valid analysis fail,
+            # for example when running against a read-only mounted volume.
+            try:
+                append_jsonl(
+                    self.trace_dir / "trace.jsonl",
+                    {
+                        "request_id": result["request_id"],
+                        "timestamp": now(),
+                        "snapshot": result["snapshot_id"],
+                        "status": result["status"],
+                        "duration_ms": result["duration_ms"],
+                        "nodes": out["trace"],
+                    },
+                )
+            except OSError as exc:
+                logger.warning("Optional trace write failed (%s)", type(exc).__name__)
         return result

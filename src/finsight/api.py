@@ -4,6 +4,7 @@ from __future__ import annotations
 from contextlib import closing
 from decimal import Decimal, InvalidOperation
 import hashlib
+from importlib.util import find_spec
 import json
 import logging
 import os
@@ -23,6 +24,10 @@ from .app_store import AppStore
 from .auth import (
     CSRF_HEADER_NAME,
     AuthThrottle,
+    GUEST_WRITE_LIMIT,
+    cleanup_guests,
+    guest_enabled,
+    issue_guest_session,
     check_json_content_type,
     check_trusted_origin,
     clear_session_cookie,
@@ -65,6 +70,7 @@ from .schemas import (
     WatchlistCreate,
 )
 from .screening import load_risk_rules, screen_disclosure, screen_numeric
+from .request_guard import RequestGuard
 
 logger = logging.getLogger(__name__)
 
@@ -166,10 +172,22 @@ DEFAULT_ANALYTICS_METRICS = [
     "cash_and_equivalents",
 ]
 
+# Prefer the final release regression (including the tracked archive fallback).
+# Never choose a preferred name from a different snapshot or dataset kind.
+# Preserve the initial frozen result as separately selectable historical evidence.
 PREFERRED_REPORTS = {
-    "sec_five_fy22_24": "release_benchmark",
-    "sec_fy22_24": "sec_test_qwen3b_lexical_v2",
-    "demo": "fixture_metrics",
+    "sec_five_fy22_24": (
+        "archived_five_company_challenge_regression_final",
+        "portfolio_challenge_regression_v1",
+        "archived_five_company_development_final",
+        "portfolio_real_rules_v5",
+        "archived_five_company_frozen_initial",
+        "portfolio_frozen_challenge_v1",
+        "portfolio_real_rules_v4",
+        "release_benchmark",
+    ),
+    "sec_fy22_24": ("sec_test_qwen3b_lexical_v2",),
+    "demo": ("fixture_metrics",),
 }
 
 
@@ -202,6 +220,8 @@ def _discover_reports(snapshot_name: str, snapshot_kind: str) -> tuple[Path | No
             metrics = load(metrics_file)
         except (ValueError, OSError):
             continue
+        if not isinstance(cfg, dict) or not isinstance(metrics, dict) or not metrics:
+            continue
         if cfg.get("evaluation_type") == "routing_only":
             routing_reports.append(
                 {
@@ -231,6 +251,12 @@ def _discover_reports(snapshot_name: str, snapshot_kind: str) -> tuple[Path | No
                 "backend": cfg.get("backend"),
                 "query_router": cfg.get("query_router", "legacy"),
                 "reranker": cfg.get("reranker"),
+                "benchmark_role": cfg.get("benchmark_role"),
+                "scoring_version": cfg.get("scoring_version"),
+                "case_sha256": cfg.get("case_sha256"),
+                "manifest_sha256": cfg.get("manifest_sha256"),
+                "index_sha256": cfg.get("index_sha256"),
+                "facts_sha256": cfg.get("facts_sha256"),
                 "n": agentic.get("n"),
                 "task_success": agentic.get("task_success"),
                 "numeric_accuracy": agentic.get("numeric_accuracy"),
@@ -243,18 +269,33 @@ def _discover_reports(snapshot_name: str, snapshot_kind: str) -> tuple[Path | No
             }
         )
 
-    preferred_name = PREFERRED_REPORTS.get(snapshot_name)
+    matching = {
+        r["id"]: r for r in answer_reports
+        if r["snapshot"] == snapshot_name and r.get("dataset_kind") == snapshot_kind
+    }
     default_path: Path | None = None
-    if preferred_name and preferred_name in report_paths:
-        default_path = report_paths[preferred_name]
+    for preferred_name in PREFERRED_REPORTS.get(snapshot_name, ()):
+        if preferred_name in matching:
+            default_path = report_paths[preferred_name]
+            break
     if default_path is None and snapshot_kind == "synthetic" and reports_dir.is_dir():
         fixture_metrics = reports_dir / "fixture_metrics.json"
-        if fixture_metrics.is_file():
-            default_path = fixture_metrics
-    if default_path is None and answer_reports:
-        matching = [r for r in answer_reports if r["snapshot"] == snapshot_name and r.get("dataset_kind") == snapshot_kind]
-        if matching:
-            default_path = report_paths[matching[-1]["id"]]
+        fixture_config = reports_dir / "fixture_run_config.json"
+        if fixture_metrics.is_file() and fixture_config.is_file():
+            try:
+                cfg = load(fixture_config)
+                if cfg.get("snapshot") == snapshot_name and cfg.get("dataset_kind") == snapshot_kind:
+                    default_path = fixture_metrics
+            except (ValueError, OSError, AttributeError):
+                pass
+    if default_path is None and matching:
+        # A directory name is not a chronology. Favor strict reports, then date.
+        latest = max(matching.values(), key=lambda r: (
+            r.get("scoring_version") == "strict-v2",
+            str(r.get("created_at") or ""),
+            r["id"],
+        ))
+        default_path = report_paths[latest["id"]]
 
     return default_path, answer_reports, routing_reports, report_paths
 
@@ -275,6 +316,7 @@ def create_app(snapshot=None, home=None, backend=None, reranker=None, static_dir
     else:
         db_path = Path("app_data/finsight.sqlite")
     app_store = AppStore(db_path)
+    cleanup_guests(app_store)
     provision_optional_demo_user(app_store)
     auth_throttle = AuthThrottle()
 
@@ -285,6 +327,9 @@ def create_app(snapshot=None, home=None, backend=None, reranker=None, static_dir
         for origin in os.getenv("FINSIGHT_CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173").split(",")
         if origin.strip()
     ]
+    if "*" in origins:
+        raise ValueError("FINSIGHT_CORS_ORIGINS must contain explicit trusted origins, not '*'.")
+    app.add_middleware(RequestGuard)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=origins,
@@ -304,11 +349,21 @@ def create_app(snapshot=None, home=None, backend=None, reranker=None, static_dir
         header = request.headers.get(CSRF_HEADER_NAME, "")
         if not header or not secrets.compare_digest(header, auth["csrf_token"]):
             raise HTTPException(403, "Invalid or missing CSRF token.")
+        if auth["user"].get("is_guest") and request.url.path != "/api/v1/auth/logout":
+            if request.url.path == "/api/v1/auth/profile":
+                raise HTTPException(403, "Guest profiles cannot be edited.")
+            if not app_store.consume_guest_request(auth["user"]["id"], GUEST_WRITE_LIMIT):
+                raise HTTPException(429, "Guest action limit reached. You can still view and export existing research.")
         return auth
+
+    # Snapshots are immutable inputs. API disk traces are opt-in and may
+    # contain research questions; keep them outside the snapshot directory.
+    configured_trace_dir = os.getenv("FINSIGHT_TRACE_DIR", "").strip()
+    trace_dir = Path(configured_trace_dir).expanduser() if configured_trace_dir else None
 
     def engine():
         if holder["engine"] is None:
-            holder["engine"] = Engine(path, backend, reranker, trace_dir=path / "logs")
+            holder["engine"] = Engine(path, backend, reranker, trace_dir=trace_dir)
         return holder["engine"]
 
     def _chunk_store():
@@ -340,25 +395,126 @@ def create_app(snapshot=None, home=None, backend=None, reranker=None, static_dir
         holder["raw_text"][doc_id] = text
         return text
 
+    @app.get("/live")
+    def live():
+        # Liveness is independent of a missing or incomplete research corpus.
+        return {"status": "ok"}
+
     @app.get("/health")
-    def health():
-        ready = all(
-            (path / f).is_file()
-            for f in ["manifest.json", "chunks.jsonl", "facts.sqlite", "vectors.npy", "index.json"]
-        )
+    def health(response: Response):
+        # Lightweight readiness checks; no large index reads, model download or
+        # model initialization in a recurring health probe.
+        required = ("manifest.json", "chunks.jsonl", "facts.sqlite", "vectors.npy", "index.json")
+        absent = []
+        for name in required:
+            artifact = path / name
+            try:
+                if not artifact.is_file() or artifact.stat().st_size == 0:
+                    absent.append(name)
+            except OSError:
+                absent.append(name)
+
+        issues = []
+        if absent:
+            issues.append("Missing or empty required snapshot artifacts.")
+        metadata_valid = False
+        embedding = None
+        dataset_kind = None
+        if not absent:
+            try:
+                manifest = load(path / "manifest.json")
+                index = load(path / "index.json")
+                dataset_kind = manifest.get("kind")
+                embedding = index.get("embedding")
+                if (
+                    not manifest.get("snapshot_id")
+                    or dataset_kind not in {"synthetic", "sec"}
+                    or not isinstance(manifest.get("documents"), list)
+                    or not manifest["documents"]
+                    or embedding not in {"hash", "bge"}
+                    or not isinstance(index.get("rows"), int)
+                    or index["rows"] <= 0
+                    or not isinstance(index.get("dim"), int)
+                    or index["dim"] <= 0
+                    or not index.get("chunks_sha256")
+                    or not index.get("vectors_sha256")
+                ):
+                    raise ValueError("Invalid snapshot/index metadata")
+                metadata_valid = True
+            except (OSError, ValueError, TypeError, AttributeError, KeyError):
+                issues.append("Snapshot or index metadata is invalid.")
+
+        risk_rules_available = False
+        try:
+            risk_rules_available = bool(load_risk_rules()["rules"])
+        except (OSError, ValueError, TypeError, KeyError, AttributeError):
+            pass
+        if not risk_rules_available:
+            issues.append("Risk rule configuration is missing or invalid.")
+
+        active_backend = backend or os.getenv("FINSIGHT_BACKEND", "rules")
+        active_reranker = reranker or os.getenv("FINSIGHT_RERANKER", "lexical")
+        active_router = os.getenv("FINSIGHT_QUERY_ROUTER", "semantic")
+        if active_backend not in {"rules", "ollama", "hf"}:
+            issues.append("Unsupported configured model backend.")
+        if active_reranker not in {"lexical", "bge"}:
+            issues.append("Unsupported configured reranker.")
+        if active_router not in {"legacy", "semantic"}:
+            issues.append("Unsupported configured query router.")
+        dependencies = set()
+        if embedding == "bge" or active_reranker == "bge":
+            dependencies.update({"sentence_transformers", "torch"})
+        if active_backend == "hf":
+            dependencies.update({"transformers", "torch"})
+        missing_dependencies = []
+        for name in sorted(dependencies):
+            try:
+                available = find_spec(name) is not None
+            except (ImportError, ValueError):
+                available = False
+            if not available:
+                missing_dependencies.append(name)
+        if missing_dependencies:
+            issues.append("Configured ML runtime dependencies are not installed.")
+
+        ready = not issues
+        response.status_code = 200 if ready else 503
         return {
             "status": "ok" if ready else "setup_required",
             "snapshot": path.name,
-            "artifacts_present": ready,
+            "dataset_kind": dataset_kind,
+            "artifacts_present": not absent,
+            "missing_artifacts": absent,
+            "metadata_valid": metadata_valid,
+            "risk_rules_available": risk_rules_available,
+            "embedding": embedding,
+            "missing_runtime_dependencies": missing_dependencies,
             "engine_loaded": holder["engine"] is not None,
-            "backend": backend or os.getenv("FINSIGHT_BACKEND", "rules"),
-            "reranker": reranker or os.getenv("FINSIGHT_RERANKER", "lexical"),
-            "query_router": os.getenv("FINSIGHT_QUERY_ROUTER", "semantic"),
+            "backend": active_backend,
+            "reranker": active_reranker,
+            "query_router": active_router,
+            "checks": "artifact metadata and configured runtime dependencies; model loading is lazy",
+            "issues": issues,
         }
 
     @app.get("/api/v1/auth/config")
     def auth_config():
-        return {"registration_enabled": registration_enabled()}
+        return {"registration_enabled": registration_enabled(), "guest_enabled": guest_enabled(),
+                "guest_write_limit": GUEST_WRITE_LIMIT}
+
+    @app.post("/api/v1/auth/guest")
+    def auth_guest(request: Request, response: Response):
+        check_trusted_origin(request, origins)
+        check_json_content_type(request)
+        if not guest_enabled():
+            raise HTTPException(403, "Guest access is disabled.")
+        existing = resolve_session(app_store, request)
+        if existing:
+            # A valid session cannot use this endpoint to reset its quota or owner.
+            return {"user": existing["user"], "csrf_token": existing["csrf_token"]}
+        user, token, csrf_token = issue_guest_session(app_store)
+        set_session_cookie(response, request, token, guest=True)
+        return {"user": user, "csrf_token": csrf_token}
 
     @app.post("/api/v1/auth/register")
     def auth_register(body: AuthRegister, request: Request, response: Response):
@@ -371,9 +527,17 @@ def create_app(snapshot=None, home=None, backend=None, reranker=None, static_dir
             validate_password(body.password)
         except ValueError as e:
             raise HTTPException(400, str(e))
+        if norm_email.endswith("@guest.invalid"):
+            raise HTTPException(400, "This email domain is reserved for temporary guest sessions.")
         if app_store.get_user_by_email(norm_email):
             raise HTTPException(409, "An account with this email already exists.")
-        user = app_store.create_user(norm_email, body.display_name, hash_password(body.password))
+        try:
+            user = app_store.create_user(norm_email, body.display_name, hash_password(body.password))
+        except sqlite3.IntegrityError:
+            # Handle parallel registrations for the same unique email.
+            if app_store.get_user_by_email(norm_email):
+                raise HTTPException(409, "An account with this email already exists.")
+            raise
         token, csrf_token = issue_session(app_store, user["id"])
         set_session_cookie(response, request, token)
         return {"user": user, "csrf_token": csrf_token}
@@ -388,7 +552,7 @@ def create_app(snapshot=None, home=None, backend=None, reranker=None, static_dir
         auth_throttle.check(throttle_key)
 
         user_row = app_store.get_user_by_email(norm_email)
-        if not user_row or not verify_password(user_row["password_hash"], body.password):
+        if not user_row or user_row["guest_expires_at"] is not None or not verify_password(user_row["password_hash"], body.password):
             auth_throttle.record_failure(throttle_key)
             raise HTTPException(401, "Invalid email or password.")
 
@@ -398,6 +562,7 @@ def create_app(snapshot=None, home=None, backend=None, reranker=None, static_dir
         user_public = {
             "id": user_row["id"],
             "email": user_row["email"],
+            "is_guest": False,
             "display_name": user_row["display_name"],
             "created_at": user_row["created_at"],
         }
@@ -1078,6 +1243,8 @@ def create_app(snapshot=None, home=None, backend=None, reranker=None, static_dir
                 return {
                     "id": f["fact_id"],
                     "kind": "fact",
+                    "dataset_kind": m["kind"],
+                    "snapshot_id": m["snapshot_id"],
                     "ticker": f["ticker"],
                     "company": f["company"],
                     "fiscal_year": f["fiscal_year"],
@@ -1122,6 +1289,8 @@ def create_app(snapshot=None, home=None, backend=None, reranker=None, static_dir
             return {
                 "id": c["chunk_id"],
                 "kind": c["modality"],
+                "dataset_kind": m["kind"],
+                "snapshot_id": m["snapshot_id"],
                 "ticker": c["ticker"],
                 "company": c.get("company"),
                 "fiscal_year": c["fiscal_year"],

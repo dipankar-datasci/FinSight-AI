@@ -216,7 +216,7 @@ export default function AnalyticsTab({ universe, onCreateComparisonMemo }) {
               type="button"
               className="btn btn-secondary btn-sm"
               disabled={!rows.length}
-              onClick={() => downloadRowsCsv(rows, `finsight-comparables-${latestYr || "all"}.csv`)}
+              onClick={() => downloadRowsCsv(rows, `finsight-comparables-${data?.kind || "unknown"}-${latestYr || "all"}.csv`, { snapshot: data?.snapshot, kind: data?.kind })}
             >
               <Download size={13} />
               Export CSV
@@ -257,7 +257,7 @@ export default function AnalyticsTab({ universe, onCreateComparisonMemo }) {
       {loading && (
         <div className="panel loading-panel">
           <div className="spinner" aria-hidden="true" />
-          <span>Loading SEC XBRL financial comparisons...</span>
+          <span>Loading {universe?.kind === "sec" ? "SEC XBRL" : "snapshot"} financial comparisons...</span>
         </div>
       )}
 

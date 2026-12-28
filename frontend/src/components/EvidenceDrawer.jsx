@@ -1,3 +1,4 @@
+import { datasetLabel, sourceLabel, hasSecSource } from "../provenance";
 import React, { useEffect, useRef, useState } from "react";
 import { ExternalLink, FileSearch, X } from "lucide-react";
 import { getEvidenceContext } from "../api";
@@ -57,7 +58,9 @@ function renderHighlightedText(fullText, quoteText, expanded) {
   };
 }
 
-function FilingContextModal({ ctx, loading, error, matchedQuote, onClose }) {
+function FilingContextModal({ ctx, loading, error, matchedQuote, onClose, datasetKind }) {
+  const kind = ctx?.dataset_kind || datasetKind;
+  const isSec = kind === "sec";
   const anchorRef = useRef(null);
 
   useEffect(() => {
@@ -105,7 +108,8 @@ function FilingContextModal({ ctx, loading, error, matchedQuote, onClose }) {
             <div className="inline-pills">
               {ctx && <span className="pill pill-dark">{ctx.ticker}</span>}
               {ctx && <span className="pill">FY{ctx.fiscal_year}</span>}
-              {ctx?.form && <span className="pill pill-blue">Form {ctx.form}</span>}
+              {ctx?.form && isSec && <span className="pill pill-blue">Form {ctx.form}</span>}
+              {!isSec && <span className="pill pill-warn">{datasetLabel(kind)}</span>}
               {ctx?.section_title && <span className="pill pill-soft">{ctx.section_title}</span>}
             </div>
             <h3 className="modal-title">
@@ -120,7 +124,7 @@ function FilingContextModal({ ctx, loading, error, matchedQuote, onClose }) {
         {loading && (
           <div className="loading-panel">
             <div className="spinner" aria-hidden="true" />
-            <span>Locating exact position inside the Form 10-K filing...</span>
+            <span>Locating exact position inside the {isSec ? "Form 10-K filing" : "source report"}...</span>
           </div>
         )}
 
@@ -134,7 +138,7 @@ function FilingContextModal({ ctx, loading, error, matchedQuote, onClose }) {
                 <strong className="mono">{ctx.locator}</strong>
               </div>
               <div>
-                <span>SEC Accession &amp; Filing Date</span>
+                <span>{isSec ? "SEC Accession & Filing Date" : "Document ID & Date"}</span>
                 <strong className="mono">
                   {ctx.doc_id} {ctx.filed_date ? `· Filed ${ctx.filed_date}` : ""}
                 </strong>
@@ -149,7 +153,7 @@ function FilingContextModal({ ctx, loading, error, matchedQuote, onClose }) {
               )}
               {ctx.tag && (
                 <div>
-                  <span>XBRL Concept</span>
+                  <span>{isSec ? "XBRL Concept" : "Fixture / record concept"}</span>
                   <strong className="mono">{ctx.tag}</strong>
                 </div>
               )}
@@ -164,16 +168,16 @@ function FilingContextModal({ ctx, loading, error, matchedQuote, onClose }) {
                 </p>
               ) : (
                 <div className="alert alert-info">
-                  <strong>Direct SEC XBRL Statement Record:</strong> <span className="mono">{ctx.target_text}</span>
+                  <strong>{isSec ? "Direct SEC XBRL Statement Record:" : "Snapshot Financial Record:"}</strong> <span className="mono">{ctx.target_text}</span>
                 </div>
               )}
             </div>
 
             <div className="modal-foot">
               <span className="muted-copy">
-                Highlighted text marks the exact verified excerpt inside the filing.
+                Highlighted text marks the matching excerpt in the stored source.
               </span>
-              {typeof ctx.source_url === "string" && ctx.source_url.startsWith("https://") && (
+              {hasSecSource(kind, ctx.source_url) && (
                 <a className="btn btn-secondary btn-sm" href={buildJumpUrl(ctx, matchedQuote)} target="_blank" rel="noreferrer">
                   Open on SEC EDGAR
                   <ExternalLink size={12} />
@@ -187,11 +191,11 @@ function FilingContextModal({ ctx, loading, error, matchedQuote, onClose }) {
   );
 }
 
-export function EvidenceCard({ item, highlighted = false, matchedQuote = "", onInspectLocation }) {
+export function EvidenceCard({ item, highlighted = false, matchedQuote = "", onInspectLocation, datasetKind }) {
   const [expanded, setExpanded] = useState(false);
   const text = item.text || "";
   const { node, isLong } = renderHighlightedText(text, matchedQuote, expanded);
-  const hasHttpLink = typeof item.source_url === "string" && item.source_url.startsWith("https://");
+  const hasHttpLink = hasSecSource(datasetKind, item.source_url);
   const jumpUrl = hasHttpLink ? buildJumpUrl(item, matchedQuote) : null;
 
   return (
@@ -201,7 +205,7 @@ export function EvidenceCard({ item, highlighted = false, matchedQuote = "", onI
           <span className="pill pill-dark">{item.ticker}</span>
           <span className="pill">FY{item.fiscal_year}</span>
           {item.section && <span className="pill pill-soft">Item {item.section.toUpperCase()}</span>}
-          <span className="pill">{item.kind === "fact" ? "XBRL Fact" : "10-K Text"}</span>
+          <span className="pill">{sourceLabel(datasetKind, item.kind)}</span>
         </div>
         {hasHttpLink && (
           <a className="ext-link" href={jumpUrl || item.source_url} target="_blank" rel="noreferrer">
@@ -215,7 +219,7 @@ export function EvidenceCard({ item, highlighted = false, matchedQuote = "", onI
         <div className="locator-bar">
           <div className="locator-info">
             {item.locator && <span className="locator-text">{item.locator}</span>}
-            {item.doc_id && <code className="locator-doc">Accession: {item.doc_id}</code>}
+            {item.doc_id && <code className="locator-doc">{datasetKind === "sec" ? "Accession" : "Document"}: {item.doc_id}</code>}
           </div>
           {onInspectLocation && (
             <button type="button" className="locator-btn" onClick={() => onInspectLocation(item, matchedQuote)}>
@@ -236,7 +240,7 @@ export function EvidenceCard({ item, highlighted = false, matchedQuote = "", onI
   );
 }
 
-export function EvidenceDrawer({ citations = [], claims = [], highlightId = null, title = "Sources & Citations", embedded = false }) {
+export function EvidenceDrawer({ citations = [], claims = [], highlightId = null, title = "Sources & Citations", embedded = false, datasetKind }) {
   const [modalState, setModalState] = useState({ open: false, loading: false, ctx: null, error: "", matchedQuote: "" });
 
   if (!citations.length) {
@@ -254,6 +258,9 @@ export function EvidenceDrawer({ citations = [], claims = [], highlightId = null
     setModalState({ open: true, loading: true, ctx: null, error: "", matchedQuote });
     try {
       const ctx = await getEvidenceContext(item.id);
+      if (datasetKind && ctx.dataset_kind && datasetKind !== ctx.dataset_kind) {
+        throw new Error("This citation belongs to a different dataset. Its saved excerpt is still available.");
+      }
       setModalState({ open: true, loading: false, ctx, error: "", matchedQuote });
     } catch (err) {
       setModalState({
@@ -284,6 +291,7 @@ export function EvidenceDrawer({ citations = [], claims = [], highlightId = null
           <EvidenceCard
             key={item.id}
             item={item}
+            datasetKind={datasetKind}
             highlighted={highlightId === item.id}
             matchedQuote={quoteByEvId[item.id] || ""}
             onInspectLocation={handleInspectLocation}
@@ -294,6 +302,7 @@ export function EvidenceDrawer({ citations = [], claims = [], highlightId = null
       {modalState.open && (
         <FilingContextModal
           ctx={modalState.ctx}
+          datasetKind={datasetKind}
           loading={modalState.loading}
           error={modalState.error}
           matchedQuote={modalState.matchedQuote}
